@@ -7,7 +7,7 @@ from pathlib import Path
 from hksop import __version__, services
 from hksop.delivery import issue, verify
 from hksop.storage import library
-from hksop.tools import TOOLS, decode, describe, encode, run
+from hksop.tools import EXAMPLES, TOOLS, decode, describe, encode, run
 
 
 def main(argv=None) -> int:
@@ -33,7 +33,7 @@ def main(argv=None) -> int:
         cmd = actions.add_parser(name, help=tool.about, description=tool.about)
         source = cmd.add_mutually_exclusive_group()
         source.add_argument("input", nargs="?", help="UTF-8 JSON file (stdin by default)")
-        source.add_argument("--example", choices=("fiber", "steering", "drift"))
+        source.add_argument("--example", choices=tuple(EXAMPLES))
         cmd.add_argument("--bundle", type=Path, help="Create a new review directory")
     args = parser.parse_args(argv)
     try:

@@ -12,6 +12,7 @@ from fractions import Fraction as Q
 from math import hypot, isfinite
 
 from hksop.language.core import PI, Unknown, ids
+from hksop.library import aom
 
 ID = "bench@1"
 UNITS = {
@@ -41,6 +42,7 @@ _KEYS = {
     "pbs": (set(), set()),
     "sampler": ({"reflectance"}, set()),
     "aom": ({"order", "rf"}, set()),
+    "aom_rf": ({"device", "order", "rf", "drive"}, {"calibration"}),
     "coupler": ({"eta"}, set()),
     "isolator": ({"eta"}, {"axis"}),
 }
@@ -171,6 +173,8 @@ def validate_params(m, factors=None):
         f"missing or extra {op} params",
     )
     names = _fields(p["fields"])
+    if op == "aom_rf":
+        return aom.validate(p, factors, working_point=factors is not None)
     for k in p.keys() & _PARAM_UNITS.keys():
         v = _value(p[k], k, _PARAM_UNITS[k], factors)
         if v is None:
@@ -278,12 +282,13 @@ def _ray(d, op, p, *, references_only=False):
 
 def emit(m):
     """Translate one mapping; two-port order is always transmitted, reflected."""
-    validate_params(m)
+    calibration = validate_params(m)
     op, p = m["op"].removeprefix("bench_"), m["params"]
     src = m["in"][0]
     result = {}
     for index, port in enumerate(m["out"]):
         d = {k: src + "." + k for k in p["fields"]}
+        eta = p.get("eta", 1)
         if op in ("space", "mirror", "lens"):
             _ray(d, op, p)
         elif op in ("hwp", "qwp"):
@@ -297,8 +302,9 @@ def emit(m):
             _analyze(d, *_angles(p["axis"], 2))
         elif op == "aom":
             d["freqShift"] = ["+", d["freqShift"], ["*", p["order"], p["rf"]]]
+        elif op == "aom_rf":
+            eta = aom.propagate(d, p, calibration)
         if "power" in d:
-            eta = p.get("eta", 1)
             if op == "sampler":
                 r = p["reflectance"]
                 eta = ["*", eta, (r if index else ["-", 1, r])]

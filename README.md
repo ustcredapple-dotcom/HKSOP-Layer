@@ -74,8 +74,11 @@ Read `result.json` for the calculation, `board.svg` for the planar layout and `b
 | [Fiber distribution](plugins/hksop-optics/hksop/examples/fiber.json) · `propose` | Power budget and independent controls | 26.67 mW per output, 20 mW total dumped, rank 3 |
 | [Differential steering](plugins/hksop-optics/hksop/examples/steering.json) · `search` | Two agent-defined topologies | Reject the shared upstream mirror. A 4 µrad drive produces +8 and −8 µrad |
 | [Locked mirror](plugins/hksop-optics/hksop/examples/drift.json) · `diagnose` | Failure after 230 mm of propagation | ±5 µrad mirror drift produces ±2.3 µm, exceeding a ±0.5 µm tolerance |
+| [Double-pass AOM](plugins/hksop-optics/hksop/examples/double_pass.json) · `tune` | One shared RF driver, two diffraction events | Synthetic calibration supports every combination of +150 to +170 MHz and 10–40 mW with stable pointing |
 
 **Read the scope.** The first example assumes ideal optics and unit coupling. At these settings each branch needs at least 75% output coupling to deliver 20 mW. Its nominal result passes while overall feasibility remains `unknown`. None of these calculations authorizes manufacture.
+
+Run `hksop tune --example double_pass` to inspect `O.power` and `O.freqShift` under `mapping.fields`. The [derivation](plugins/hksop-optics/skills/optical-design/references/tuning.md) shows why peak power reaches 81 mW but only 49 mW is available across the whole sweep. The example uses an ideal relay and synthetic data.
 
 ## Tool map
 
@@ -88,9 +91,10 @@ Read `result.json` for the calculation, `board.svg` for the planar layout and `b
 | Edit a graph without losing its constraints | `create` · `replace` · `merge` · `set_factors` · `rollback` |
 | Compare topologies and arrange components | `search` · `propose` · `layout` |
 | Compute a working point, solve targets and diagnose errors | `compile` · `trace` · `solve` · `diagnose` |
+| Infer RF tunability, verify joint ranges and recover stage settings | [`tune`](plugins/hksop-optics/skills/optical-design/references/tuning.md) |
 | Inspect a large result or retrieve a drawing and parts list | `read_result` · `artifact` |
 
-Use `hksop tools` for the 18 reproducible operations and five local services. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
+Use `hksop tools` for the 19 reproducible operations and five local services. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
 
 ### How does an agent try a new topology?
 

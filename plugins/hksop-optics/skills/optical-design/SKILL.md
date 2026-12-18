@@ -27,11 +27,12 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 
 ## Design and iterate
 
-- Call `example` with `name` set to `fiber`, `steering` or `drift` to see a complete request. Replace example numbers and conditions with the user's actual requirements.
+- Call `example` with `name` set to `fiber`, `steering`, `drift` or `double_pass` to see a complete request. Replace example numbers and conditions with the user's actual requirements.
 - For general topology, propose one or more subgraphs for each unresolved operation. Call `search` with the parent document and a dictionary of rules. Inspect rejected candidates and the joint witness. Add an alternative when the budget or a rule family is exhausted. A result is scoped to the supplied rules.
 - For a passive fiber fan-out, `propose` can generate and compare candidates. Check `nominal`, `trials`, `rank`, `unresolved`, power balance, efficiency and geometry separately. For other graphs use `layout` with explicit envelopes and ports. Feed changed distances back into propagation parameters and recompute. See [engineering input](references/layout.md).
 - For edits use `create`, then `replace`, `merge`, `set_factors` or `rollback` with `expected_rev`. Merge groups a boundary. Sharing a component requires a shared physical binding. Editing clears derived views.
 - Pass the source document and chosen models to `compile`, `trace`, `solve` or `diagnose`. Trace evaluates one setting. Solve returns a common nominal setting for supported affine graphs. Write a proposed witness into control values and retest locked acceptance. Diagnose separates exact bounds from local derivatives. A full local rank alone does not prove controllability over a finite range.
+- For RF control, use [tuning](references/tuning.md). Call `tune` on the complete optical graph. Read `mapping.fields` for the existing components, then check `joint`, `hold` and every stage. Never assume two visits to one device give independent controls. Never infer a sweep from a catalog carrier frequency.
 
 ## Use results without copying graphs
 

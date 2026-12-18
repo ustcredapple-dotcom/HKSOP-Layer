@@ -8,7 +8,7 @@ from importlib.resources import files
 
 from hksop import __version__, services
 from hksop.delivery import render
-from hksop.tools import TOOLS, decode, describe, encode, run
+from hksop.tools import EXAMPLES, TOOLS, decode, describe, encode, run
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 MAX_REQUEST = 2**20
@@ -45,7 +45,7 @@ _ARTIFACT = {
     },
 }
 
-_EXAMPLES = {f"hksop://examples/{key}": key for key in ("fiber", "steering", "drift")}
+_EXAMPLES = {f"hksop://examples/{key}": key for key in tuple(EXAMPLES)}
 
 
 _GUIDES = {
@@ -199,7 +199,7 @@ class Server:
                 "protocolVersion": requested if requested in PROTOCOLS else PROTOCOLS[0],
                 "serverInfo": {"name": "hksop-optics", "version": __version__},
                 "capabilities": {"tools": {"listChanged": False}, "resources": {}},
-                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Read the standards resources before engineering work. Unknown is unproved. No tool releases manufacture.",
+                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Read the standards resources before engineering work. Use tune with double_pass for RF ranges and stage settings. Unknown is unproved. No tool releases manufacture.",
             }
         elif method == "ping":
             result = {}

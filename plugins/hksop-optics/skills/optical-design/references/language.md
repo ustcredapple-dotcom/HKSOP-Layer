@@ -73,3 +73,7 @@ For linear polarization, declare `"phi":{"unit":"deg","period":180}` in `units`.
 The exact solver handles static affine expressions, numeric constants, bounded continuous controls and noise, and periodic equalities. Separate the nominal `witness`, current `accept` and any rechecked robust setting. Rank alone cannot prove reachability.
 
 Return `unknown` for missing data, unresolved models, unsupported proofs, solver budget exhaustion or acceptance over an empty locked domain. A nonlinear working point and local Jacobian cannot certify an interval. Discrete optimization and full `contract` coverage across installations and goals are unsupported. Use `fail` for a demonstrated violation or infeasibility and `invalid` for malformed input.
+
+## Tunability belongs to the map
+
+A vector describes a beam at one setting. Reuse `power`, `freqShift`, `da` and `db` across all visits. The factors that a map references carry the control domains. The [tuning contract](tuning.md) attaches requirements to named components of an existing graph. Its `mapping.fields` result describes their response to the same physical controls. Never add a separate tunability coordinate to the vector.

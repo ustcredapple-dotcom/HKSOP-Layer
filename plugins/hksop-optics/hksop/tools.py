@@ -12,6 +12,7 @@ from hksop.design.synthesis import propose
 from hksop.engine.analysis import diagnose, solve_checked
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
+from hksop.engine.tuning import tune
 from hksop.language import core
 from hksop.library import catalog, models
 
@@ -79,6 +80,10 @@ PARAMS = {
     ),
     "catalogs": array("object", "Explicit HKSOP-Components/1 bindings from bind."),
     "standards": array("object", "HKSOP-Standard/1 policies added to C."),
+    "tuning": field(
+        "object",
+        "HKSOP-Tuning/1. Optional ranges by component for joint coverage, hold intervals over the full RF sweep and stages with name, targets and optional tolerance. Use graph units.",
+    ),
     "targets": array("string", "Diagnostic rows, e.g. A.power. All constraints remain in force."),
     "rules": field(
         "object", "Map unresolved operation names to lists of replacement HKSOP/0.7 documents."
@@ -129,6 +134,7 @@ _EFFECTS = {
     "qwp": ("s1 s2 s3", "qwp"),
     "hwp": ("s1 s2 s3", "hwp"),
     "dual": ("s1 s2 s3", "hwp qwp"),
+    "aom_rf": ("power freqShift da db s1 s2 s3", "aom"),
     "aom": ("power freqShift s1 s2 s3", "aom"),
     "isolator": ("power s1 s2 s3", "isolator"),
     "coupler": ("power s1 s2 s3", "coupler"),
@@ -208,20 +214,22 @@ def _search(r):
     return search({k: v for k, v in r.items() if k != "budget"}, budget=r.get("budget", 128))
 
 
+EXAMPLES = {"fiber": "propose", "steering": "search", "drift": "diagnose", "double_pass": "tune"}
+
+
 def _example(r):
     name = r["name"]
-    actions = {"fiber": "propose", "steering": "search", "drift": "diagnose"}
-    core.check(name in actions, "choose fiber, steering or drift")
+    core.check(name in EXAMPLES, "choose " + ", ".join(EXAMPLES))
     request = core.loads(
         files("hksop").joinpath("examples", name + ".json").read_text(encoding="utf-8")
     )
-    return {"action": actions[name], "request": request}
+    return {"action": EXAMPLES[name], "request": request}
 
 
 ENV = "models catalogs standards"
 TOOLS = {
     "example": Tool(
-        "Get an executable input by name: fiber, steering or drift.", "name", "", _example
+        "Get an executable input by name: " + ", ".join(EXAMPLES) + ".", "name", "", _example
     ),
     "query": Tool(
         "Find optical operations by output component and wavelength.",
@@ -270,6 +278,12 @@ TOOLS = {
         "document",
         ENV,
         lambda r: solve_checked(_compile(r)),
+    ),
+    "tune": Tool(
+        "Derive RF tunability on existing vector components. Check joint coverage, pointing stability and shared-hardware setpoints. Try example double_pass.",
+        "document",
+        ENV + " targets tuning",
+        lambda r: tune(_compile(r), r.get("targets"), r.get("tuning")),
     ),
     "diagnose": Tool(
         "Analyze degrees of freedom, attainable ranges, tolerance contributors and counterexamples.",

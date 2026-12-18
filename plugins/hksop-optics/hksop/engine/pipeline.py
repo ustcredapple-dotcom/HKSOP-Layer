@@ -5,7 +5,7 @@ from fractions import Fraction as Q
 from hksop.language import core
 from hksop.language.compiler import compose
 from hksop.language.core import check
-from hksop.library import models
+from hksop.library import aom, models
 from hksop.library.models import MODELS
 
 
@@ -61,6 +61,53 @@ def optical_ports(compiled):
     return ports
 
 
+def validate_rf_maps(doc):
+    """Require shared settings on repeat passes and a known incident wavelength."""
+    bindings = doc.get("meta", {}).get("resolution", {}).get("bindings", {})
+    stages = {k: b["params"] for k, b in bindings.items() if b["op"] == "bench_aom_rf"}
+    if not stages:
+        return
+    factors = doc.get("factors", {})
+    maps = doc["maps"]
+    # Follow the actual generating expressions. Port assertions constrain a
+    # result but cannot supply the wavelength of an otherwise unknown beam.
+    waves = {
+        port + ".lambda": doc["vectors"][port].get("v", {}).get("lambda")
+        for port in maps[doc["root"]]["in"]
+    }
+    for stage in maps.values():
+        for ref, term in stage.get("expr", {}).items():
+            if ref.endswith(".lambda"):
+                waves[ref] = term
+
+    controls_by_device, hardware_by_device, device_by_hardware = {}, {}, {}
+    for name, p in stages.items():
+        cell = aom.validate(p, factors)
+        device = p["device"]
+        hardware = maps[name].get("hardware")
+        if hardware not in (None, ""):
+            core.label(hardware)
+            check(hardware == hardware.strip(), "unexpected whitespace in AOM hardware ID")
+            check(
+                hardware_by_device.setdefault(device, hardware) == hardware
+                and device_by_hardware.setdefault(hardware, device) == device,
+                "AOM hardware and device IDs must correspond one-to-one",
+            )
+        controls = (p["rf"], p["drive"])
+        check(
+            controls_by_device.setdefault(device, controls) == controls,
+            "all passes of an AOM must share RF and drive factor IDs",
+        )
+        value = waves.get(maps[name]["in"][0] + ".lambda")
+        while isinstance(value, str) and value in waves:
+            value = waves[value]
+        if isinstance(value, str) and value.startswith("@"):
+            factor = factors[value[1:]]
+            value = factor["value"] if factor["role"] == "fixed" else None
+        if type(value) not in (int, Q) or value != cell["wave"]:
+            raise core.Unknown("AOM calibration does not cover the incident wavelength at " + name)
+
+
 def compile_case(doc, model_ids=(), catalogs=(), standards=()):
     check(isinstance(model_ids, (list, tuple)), "models should be an array")
     for k in model_ids:
@@ -70,10 +117,11 @@ def compile_case(doc, model_ids=(), catalogs=(), standards=()):
     compiled = compose(doc, models=chosen, catalogs=catalogs, standards=standards)
     validate_observations(compiled)
     optical_ports(compiled)
+    validate_rf_maps(compiled)
     # Inspect the full allowed interval before using a fixed law for all settings.
     factors = compiled.get("factors", {})
     for name, entry in compiled.get("meta", {}).get("resolution", {}).get("bindings", {}).items():
-        if entry["op"] not in models.OPS:
+        if entry["op"] not in models.OPS or entry["op"] == "bench_aom_rf":
             continue
         m = dict(compiled["maps"][name], **entry)
         for key in ("eta", "reflectance", "length", "rf", "focal"):

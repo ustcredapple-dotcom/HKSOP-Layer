@@ -1,0 +1,136 @@
+{
+  "targets": ["AfterAOM.da", "AfterAOM.db", "O.power", "O.freqShift", "O.da", "O.db", "O.dx", "O.dh"],
+  "tuning": {
+    "format": "HKSOP-Tuning/1",
+    "ranges": {"O.freqShift": [150, 170], "O.power": [10, 40]},
+    "hold": {"O.da": [0, 0], "O.db": [0, 0], "O.dx": [0, 0], "O.dh": [0, 0]},
+    "stages": [
+      {"name": "start", "targets": {"O.freqShift": 160, "O.power": 16}},
+      {"name": "shift", "targets": {"O.freqShift": 170, "O.power": 16}, "tolerance": {"O.power": 0.0001}},
+      {"name": "dim", "targets": {"O.freqShift": 170, "O.power": 12.25}}
+    ]
+  },
+  "document": {
+    "format": "HKSOP/0.7",
+    "id": "CatEyeAOM",
+    "mode": "candidate",
+    "root": "DoublePass",
+    "units": {"lambda": "nm", "power": "mW", "freqShift": "MHz", "dx": "um", "da": "urad", "dh": "um", "db": "urad"},
+    "vectors": {
+      "I": {"v": {"lambda": 780, "power": 100, "freqShift": 0, "dx": 0, "da": 0, "dh": 0, "db": 0}},
+      "AfterAOM": {},
+      "BeforeLens": {},
+      "AfterLens": {},
+      "AtMirror": {},
+      "AfterMirror": {},
+      "ReturnLensIn": {},
+      "ReturnLensOut": {},
+      "BeforeAOM": {},
+      "O": {}
+    },
+    "factors": {
+      "F": {"role": "control", "unit": "MHz", "range": [75, 85], "value": 80, "source": "Synthetic A1 RF sweep"},
+      "P": {"role": "control", "unit": "W", "range": [0, 1], "value": 0.5, "source": "Synthetic A1 RF drive power"}
+    },
+    "maps": {
+      "DoublePass": {
+        "op": "group",
+        "in": ["I"],
+        "out": ["O"],
+        "children": ["A1Forward", "D1", "L1Forward", "D2", "M1", "D3", "L1Return", "D4", "A1Return"]
+      },
+      "A1Forward": {
+        "op": "bench_aom_rf",
+        "hardware": "A1",
+        "in": ["I"],
+        "out": ["AfterAOM"],
+        "params": {
+          "fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"],
+          "device": "A1",
+          "rf": "@F",
+          "drive": "@P",
+          "order": 1,
+          "calibration": {
+            "source": "synthetic",
+            "wavelength_nm": 780,
+            "rf_mhz": [75, 85],
+            "drive_w": [0, 1],
+            "eta": [[0, 0.9], [0, 0.7]],
+            "reference_mhz": 80,
+            "slope_urad_per_mhz": [150, 200]
+          }
+        }
+      },
+      "D1": {
+        "op": "bench_space",
+        "in": ["AfterAOM"],
+        "out": ["BeforeLens"],
+        "params": {"fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"], "length": 100}
+      },
+      "L1Forward": {
+        "op": "bench_lens",
+        "hardware": "L1",
+        "in": ["BeforeLens"],
+        "out": ["AfterLens"],
+        "params": {"fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"], "focal": 100}
+      },
+      "D2": {
+        "op": "bench_space",
+        "in": ["AfterLens"],
+        "out": ["AtMirror"],
+        "params": {"fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"], "length": 100}
+      },
+      "M1": {
+        "op": "bench_mirror",
+        "hardware": "M1",
+        "in": ["AtMirror"],
+        "out": ["AfterMirror"],
+        "params": {"fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"], "sign": 1, "sign_y": 1}
+      },
+      "D3": {
+        "op": "bench_space",
+        "in": ["AfterMirror"],
+        "out": ["ReturnLensIn"],
+        "params": {"fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"], "length": 100}
+      },
+      "L1Return": {
+        "op": "bench_lens",
+        "hardware": "L1",
+        "in": ["ReturnLensIn"],
+        "out": ["ReturnLensOut"],
+        "params": {"fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"], "focal": 100}
+      },
+      "D4": {
+        "op": "bench_space",
+        "in": ["ReturnLensOut"],
+        "out": ["BeforeAOM"],
+        "params": {"fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"], "length": 100}
+      },
+      "A1Return": {
+        "op": "bench_aom_rf",
+        "hardware": "A1",
+        "in": ["BeforeAOM"],
+        "out": ["O"],
+        "params": {
+          "fields": ["lambda", "power", "freqShift", "dx", "da", "dh", "db"],
+          "device": "A1",
+          "rf": "@F",
+          "drive": "@P",
+          "order": 1,
+          "calibration": {
+            "source": "synthetic",
+            "wavelength_nm": 780,
+            "rf_mhz": [75, 85],
+            "drive_w": [0, 1],
+            "eta": [[0, 0.9], [0, 0.7]],
+            "reference_mhz": 80,
+            "slope_urad_per_mhz": [150, 200]
+          }
+        }
+      }
+    },
+    "meta": {
+      "scope": "Ideal paraxial cat-eye relay in unfolded coordinates. A1 and L1 are each visited twice. The flat mirror preserves local slope. The RF table and pointing slopes are synthetic. No clipping, Bragg acceptance, return-beam extraction, other losses or hardware qualification are modeled."
+    }
+  }
+}

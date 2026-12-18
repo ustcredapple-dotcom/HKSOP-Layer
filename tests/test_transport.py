@@ -147,6 +147,28 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(robust["state"], "fail")
         self.assertIn("$q", robust["counterexample"]["residual"])
 
+    async def test_tuning_via_resource_and_session_reference(self):
+        await self.initialize()
+        resource = await self.rpc("resources/read", {"uri": "hksop://examples/double_pass"})
+        sample = json.loads(resource["contents"][0]["text"])
+        self.assertEqual(sample["action"], "tune")
+        data = await self.call("example", {"name": "double_pass"})
+        result = await self.call(
+            "tune",
+            {
+                key: {"$result": data["result_id"], "pointer": "/request/" + key}
+                for key in ("document", "tuning")
+            },
+        )
+        fields = (
+            await self.call(
+                "read_result", {"id": result["result_id"], "pointer": "/mapping/fields"}
+            )
+        )["value"]
+        self.assertEqual(fields["O.freqShift"]["jacobian"], {"F": 2, "P": 0})
+        self.assertTrue(fields["O.power"]["tunable"])
+        self.assertFalse(fields["O.da"]["tunable"])
+
     async def test_references_paging_and_artifacts(self):
         await self.initialize()
         sample = await self.call("example", {"name": "fiber"})

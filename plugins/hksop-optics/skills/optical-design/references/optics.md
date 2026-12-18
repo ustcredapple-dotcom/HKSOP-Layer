@@ -36,6 +36,7 @@ Give `params.fields` as a nonempty list of distinct input fields. Include every 
 | `bench_pbs` | Full Stokes vector | Two outputs in order. Transmitted P power (P+s₁)/2, reflected S power (P−s₁)/2. |
 | `bench_sampler` | `reflectance` r in [0,1], requires `power` | Two outputs in order. Transmit fraction 1−r, reflect fraction r. |
 | `bench_aom` | `rf` ≥ 0 MHz, `order` −1, 0 or +1 | Add order × rf to `freqShift`. One selected order. Require `eta` if tracking power. |
+| `bench_aom_rf` | `device`, `rf` in MHz, `drive` in W, signed `order` and [calibration](tuning.md) | One selected first order. Couples power, Stokes, frequency and pointing in the local frame. Share both factors across visits. |
 | `bench_isolator` | `eta`, optional `axis` in `deg` | Forward attenuation. With axis, first project the Stokes vector through a linear analyzer. |
 | `bench_coupler` | `eta` | Apply the supplied coupling efficiency. |
 

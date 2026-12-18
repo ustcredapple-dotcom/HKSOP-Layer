@@ -74,8 +74,11 @@ hksop verify review
 | [光纤一分三](plugins/hksop-optics/hksop/examples/fiber.json) · `propose` | 功率守恒和独立调节 | 各路约 26.67 mW，合计弃光 20 mW，控制秩为 3 |
 | [差动转向](plugins/hksop-optics/hksop/examples/steering.json) · `search` | AI 提供的两种新拓扑 | 排除分光前共用一面转向镜的结构。取 4 µrad 联动设定，两路分别偏转 +8 和 −8 µrad |
 | [锁定误差](plugins/hksop-optics/hksop/examples/drift.json) · `diagnose` | 传播 230 mm 后能否达标 | 镜面角漂移 ±5 µrad 引起 ±2.3 µm 位置偏差，超过 ±0.5 µm 容差 |
+| [双程 AOM](plugins/hksop-optics/hksop/examples/double_pass.json) · `tune` | 同一驱动两次衍射，扫频时保持功率与指向 | 合成标定下，+150 至 +170 MHz 内任意频移均能配合 10–40 mW 输出 |
 
 **如何判断结果。** 第一个例子假设光学元件理想、耦合效率为 100%。固定这组调节角时，各路输出耦合效率至少要达到 75% 才能交付 20 mW。名义工作点通过，整体可行性仍为 `unknown`。以上结果均未放行制造。
+
+运行 `hksop tune --example double_pass`，可在 `mapping.fields` 下查看原有 `O.power` 和 `O.freqShift` 的可调性、控制来源与范围。示例中 81 mW 只在部分频移下可达，全频段共同上限为 49 mW。计算采用理想回返和合成标定。详见[推导与复核方法](plugins/hksop-optics/skills/optical-design/references/tuning.md)。
 
 ## 工具目录
 
@@ -88,9 +91,10 @@ hksop verify review
 | 保留约束，局部修改或回退光路 | `create` · `replace` · `merge` · `set_factors` · `rollback` |
 | 比较拓扑，综合候选，安排空间布局 | `search` · `propose` · `layout` |
 | 计算工作点，反求参数，分析自由度和误差 | `compile` · `trace` · `solve` · `diagnose` |
+| 推导射频可调性，检查联合范围，反求各阶段设定 | [`tune`](plugins/hksop-optics/skills/optical-design/references/tuning.md) |
 | 按需读取长结果，提取图纸和器件清单 | `read_result` · `artifact` |
 
-用 `hksop tools` 查看 18 项可复算操作和 5 项本地服务的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
+用 `hksop tools` 查看 19 项可复算操作和 5 项本地服务的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
 
 ### AI 怎样尝试一种新光路？
 

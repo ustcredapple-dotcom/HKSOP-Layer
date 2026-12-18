@@ -39,7 +39,12 @@ class Distribution(unittest.TestCase):
         self.assertEqual(declared, discovered)
 
     def test_no_unexercised_examples(self):
-        actions = {"fiber": "propose", "steering": "search", "drift": "diagnose"}
+        actions = {
+            "fiber": "propose",
+            "steering": "search",
+            "drift": "diagnose",
+            "double_pass": "tune",
+        }
         self.assertEqual({x.stem for x in (PLUGIN / "hksop/examples").glob("*")}, set(actions))
         for name, action in actions.items():
             with self.subTest(name=name):
@@ -51,6 +56,11 @@ class Distribution(unittest.TestCase):
                     self.assertEqual(result["rank"], 3)
                     self.assertEqual((result["state"], result["nominal"]), ("unknown", "pass"))
                     self.assertAlmostEqual(result["output_mw"]["C"], 80 / 3)
+                elif name == "double_pass":
+                    self.assertEqual(result["state"], "pass")
+                    self.assertEqual(
+                        result["mapping"]["fields"]["O.freqShift"]["range"], [150, 170]
+                    )
                 elif name == "steering":
                     self.assertEqual(result["state"], "pass")
                     self.assertEqual(list(result["tried"][-1]["witness"].values()), [4])

@@ -7,6 +7,7 @@ import math
 import operator
 from fractions import Fraction as Q
 
+from hksop.engine.pipeline import validate_rf_maps
 from hksop.language import core
 from hksop.library import models
 
@@ -16,6 +17,7 @@ _BINARY = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operato
 
 def evaluate(doc):
     order = core.validate(doc, resolved=True)
+    validate_rf_maps(doc)
     fs = doc.get("factors", {})
     root = doc["maps"][doc["root"]]
     fields, states = {}, {}
