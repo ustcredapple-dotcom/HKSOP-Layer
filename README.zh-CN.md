@@ -90,6 +90,15 @@ hksop verify review
 
 用 `hksop tools` 查看 18 项业务操作的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
 
+### AI 怎样尝试一种新光路？
+
+在[差动转向示例](plugins/hksop-optics/hksop/examples/steering.json)里，输入矢量 `I` 经过未知映射 `UserDifferential` 变成 `A` 和 `B`。约束要求两路分别偏转 +8 和 −8 µrad。AI 把映射分解为 50 mm 自由传播和另一个未知映射 `UserPair`，再为它提供两种候选。
+
+- **先转向、后分光**。两路继承相同的偏转角，无法满足相反的目标。
+- **先分光、后转向**。两面镜子反向联动，控制量为 4 µrad 时恰好满足目标。
+
+这两种结构都由请求中的 `rules` 定义。新增候选只需修改请求，求解器沿用同一组约束。用以下代码查看选中方案的控制量。
+
 ```python
 from hksop.tools import run
 
@@ -101,13 +110,16 @@ print(answer["tried"][-1]["witness"])
 
 ## 软件架构
 
-```text
-MCP stdio ──┐                     ┌─ language   图、单位与约束语义
-CLI ────────┼─ tools.run ─────────┼─ library    物理模型与 LBTEK 目录
-Python ─────┘                     ├─ engine     正向计算、精确求解与灵敏度
-                                  └─ design     修订、拓扑搜索与空间布局
-                  delivery  ──────────  审阅资料与独立复算
-```
+AI 通过 [MCP](plugins/hksop-optics/hksop/mcp.py) 调用工具。[命令行](plugins/hksop-optics/hksop/cli.py) 和 Python API 共用同一个 `tools.run` 入口，便于独立复算。
+
+| 模块 | 职责 | 可以依赖的内部层 |
+| --- | --- | --- |
+| [`language`](plugins/hksop-optics/hksop/language) | 矢量、映射、单位和约束 | 无 |
+| [`library`](plugins/hksop-optics/hksop/library) | 物理模型及可追溯器件参数 | `language` |
+| [`engine`](plugins/hksop-optics/hksop/engine) | 光束传播、约束求解和误差分析 | `language` · `library` |
+| [`design`](plugins/hksop-optics/hksop/design) | 设计修订、拓扑搜索和布局 | `language` · `library` · `engine` |
+| [`tools.py`](plugins/hksop-optics/hksop/tools.py) | 统一的操作注册表与输入校验 | `language` · `library` · `engine` · `design` |
+| [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | 审阅文件生成、核验和复算 | `language` · `library` · `engine` · `design` |
 
 [插件目录](plugins/hksop-optics)包含清单、技能和唯一一套 Python 实现。[依赖边界测试](tests/test_boundaries.py)检查循环引用与反向依赖。语言层只定义光路如何表达，不依赖具体厂商、求解器或调用协议。
 
@@ -121,6 +133,6 @@ Python ─────┘                     ├─ engine     正向计算、�
 python -B -m unittest discover -s tests -v
 ```
 
-精确求解覆盖有界仿射关系和周期等式。非线性模型给出工作点与局部灵敏度。遇到新拓扑，由 AI 提出分解规则。搜索预算耗尽或现有模型无法证明时，结果保留 `unknown`。三维装配、实际耦合效率与锁定稳定性需要单独验证。
+精确求解覆盖有界仿射关系和周期等式。非线性模型给出工作点与局部灵敏度。遇到新拓扑，由 AI 提出分解规则。在给定的拓扑规则内，`search` 找到通过验证的方案就可以返回 `pass`。如果预算耗尽时还没有找到，或模型不足以作出判断，则返回 `unknown`。三维装配、实际耦合效率与锁定稳定性需要单独验证。
 
 [使用许可](LICENSE) · 保留所有权利。

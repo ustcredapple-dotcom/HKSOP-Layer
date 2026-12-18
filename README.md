@@ -90,6 +90,15 @@ Read `result.json` for the calculation, `board.svg` for the planar layout and `b
 
 Use `hksop tools` for the 18 application schemas. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
 
+### How does an agent try a new topology?
+
+In [differential steering](plugins/hksop-optics/hksop/examples/steering.json), an unknown map `UserDifferential` takes input vector `I` to outputs `A` and `B`. Constraints require +8 and −8 µrad of deflection. The agent decomposes the map into 50 mm of free space and another unknown map, `UserPair`, then supplies two candidates.
+
+- **Steer before splitting.** Both beams inherit the same deflection. They cannot meet opposite targets.
+- **Split before steering.** Two mirrors turn in opposite directions. A single 4 µrad setting meets both targets.
+
+Both topologies live in the request's `rules`. An agent can add a third candidate there and reuse the same constraints. Inspect the selected settings with the Python API.
+
 ```python
 from hksop.tools import run
 
@@ -101,13 +110,16 @@ print(answer["tried"][-1]["witness"])
 
 ## Architecture
 
-```text
-MCP stdio ──┐                     ┌─ language   graph, units, constraints
-CLI ────────┼─ tools.run ─────────┼─ library    physical models, LBTEK catalog
-Python ─────┘                     ├─ engine     trace, exact solve, sensitivity
-                                  └─ design     revisions, search, placement
-                  delivery  ──────────  review files and independent replay
-```
+Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugins/hksop-optics/hksop/cli.py) and Python API share the same `tools.run` entry point so a calculation can be replayed independently.
+
+| Module | Responsibility | Allowed internal layers |
+| --- | --- | --- |
+| [`language`](plugins/hksop-optics/hksop/language) | Vectors, maps, units and constraints | None |
+| [`library`](plugins/hksop-optics/hksop/library) | Physical models and part specifications | `language` |
+| [`engine`](plugins/hksop-optics/hksop/engine) | Propagation, constraint solving and error analysis | `language` · `library` |
+| [`design`](plugins/hksop-optics/hksop/design) | Revisions, topology search and placement | `language` · `library` · `engine` |
+| [`tools.py`](plugins/hksop-optics/hksop/tools.py) | Operation registry and input validation | `language` · `library` · `engine` · `design` |
+| [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | Review files, integrity checks and replay | `language` · `library` · `engine` · `design` |
 
 One [deployable package](plugins/hksop-optics) contains the manifest, skill and Python implementation. The [dependency tests](tests/test_boundaries.py) reject cycles and reverse imports. The language has no knowledge of brands, solvers or transports.
 
@@ -121,6 +133,6 @@ One [deployable package](plugins/hksop-optics) contains the manifest, skill and 
 python -B -m unittest discover -s tests -v
 ```
 
-Exact solving covers bounded affine relationships and periodic equalities. Nonlinear models provide working points and local sensitivities. The agent supplies rewrite rules for unfamiliar topologies. Exhausted budgets and unsupported proofs yield `unknown`. Two-dimensional checks leave 3D fit, real coupling and locked stability for engineering validation.
+Exact solving covers bounded affine relationships and periodic equalities. Nonlinear models provide working points and local sensitivities. The agent supplies rewrite rules for unfamiliar topologies. If `search` reaches its budget limit, it returns `pass` when a verified candidate exists and `unknown` otherwise. A model that cannot decide a constraint leaves it unresolved. Two-dimensional checks leave 3D fit, real coupling and locked stability for engineering validation.
 
 [License](LICENSE) · All rights reserved.
