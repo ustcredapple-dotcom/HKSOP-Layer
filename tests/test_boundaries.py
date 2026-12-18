@@ -10,17 +10,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "plugins" / "hksop-optics" / "hksop"
 LAYERS = {
     "language": set(),
+    "preferences": set(),
+    "storage": {"library", "preferences", "language"},
+    "services": {"library", "language", "preferences", "storage", "tools"},
     "library": {"language"},
     "engine": {"language", "library"},
     "design": {"language", "library", "engine"},
     "tools": {"language", "library", "engine", "design"},
     "delivery": {"language", "library", "engine", "design"},
-    "cli": {"tools", "delivery", "mcp"},
-    "mcp": {"tools", "delivery"},
+    "cli": {"services", "storage", "tools", "delivery", "mcp"},
+    "mcp": {"services", "tools", "delivery"},
     "__main__": {"cli"},
 }
 # A package is not a blanket license to depend on every sibling.
 PEERS = {
+    "library.records": {"library.motion"},
+    "preferences.interview": {"preferences.policy"},
+    "storage.profiles": {"storage.local"},
+    "storage.library": {"storage.local"},
     "language.compiler": {"language.core"},
     "engine.pipeline": set(),
     "engine.solver": {"engine.linear"},
@@ -33,7 +40,10 @@ METADATA = {"__version__", "__author__", "__license__", "__all__", "VERSION"}
 
 def imports(tree, package):
     """Resolve both 'from . import x' and 'from .x import function' to modules."""
-    packages = {"hksop", *("hksop." + name for name in ("language", "library", "engine", "design"))}
+    packages = {
+        "hksop",
+        *(f"hksop.{p.name}" for p in ROOT.iterdir() if (p / "__init__.py").is_file()),
+    }
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:

@@ -7,11 +7,23 @@ description: Design, diagnose and verify optical systems from inputs, output req
 
 You are the designer. The optics tools calculate a candidate under explicit assumptions. Use the user's language and units in the report.
 
+## Learn how a new user works
+
+Start each relevant conversation with `interview`, using a stable opaque `conversation_id` for this conversation. Never look up other chats. Ask one or two useful questions in the user's language, based on the first real design. Cover trade-offs, reusable hardware, procurement and scope. If the user declines, skip the interview and proceed. Do not create a profile for a user who asks you not to. For returning users, ask only the missing parts in the second conversation. Stop onboarding after one complete or two distinct conversations.
+
+Call `feedback` with the current structured answers, a fresh `form_id` per decision and the observed `expected_revision`. Never include chat transcripts. Explicit lasting choices use `explicit`; isolated exceptions use `once`. After onboarding, reassess the profile at substitutions, rejected recommendations and changed priorities. Submit uncertain changes as `inferred` only, ask the targeted question and wait for an explicit answer before making it permanent. Revise or remove an outdated scoped preference using the same target and scope. Summarize the updated scope. See [preference rules](../../hksop/standards/preferences.md).
+
 ## Start with the boundary
 
 1. Identify input and output planes. Distinguish power at the coupler from power delivered into fiber. Record wavelength, power, polarization, required adjustability, mechanical limits and locked tolerances. Do not invent efficiencies or stability data. State assumptions explicitly when exploring.
 2. Write an HKSOP/0.7 intent with one unresolved map. Keep the user's constraints on the parent. Call `validate` for syntax. See [vectors, mappings and constraints](references/language.md).
-3. Use `query` to find operations. Use `select` and `check_part` to screen catalog properties. Preserve links and distinguish Kungshu proxies. Use `bind` to share one physical control across visits to a lens or mirror. See [optical models](references/optics.md).
+3. Use `query` to find operations. Use `recommend` for eligible ranked optical SKUs. Compare `select` for unranked catalog data. Apply `check_part` before binding. Pass the ordered, deduplicated SKU choices to `propose` as `sku_order` so replay is independent of the current profile. Preserve links and distinguish Kungshu proxies. Use `bind` to share one physical control across visits to a lens or mirror. See [optical models](references/optics.md).
+
+## Engineering evidence
+
+- Query `components` for mechanical kits and their constituent parts. Compare compatible options for the specific use case, including alternatives. Check the actual record by ID, its blocked dependencies, interface, evidence and limitations. If no pack is attached, report this and keep the design provisional. The inventory is separate from the optical catalog. Consult [intake](../../hksop/standards/intake.md) before adding a part.
+- For a required preset, use `adjustment` with one mechanical axis and target at a time. Distinguish horizontal yaw, vertical pitch and linear translation. Verify mounting, travel, accessible locking, loaded height and whether live adjustment is required. Never combine independent screen results into a two-axis clearance claim. A hold cannot be bypassed by a ranking preference.
+- Before mechanical handoff, read [assembly](../../hksop/standards/engineering/assembly.md), [drawing](../../hksop/standards/engineering/drawing.md) and [manufacturing](../../hksop/standards/engineering/manufacturing.md) for the relevant stage. These are also available as MCP resources under `hksop://standards/`. A schematic SVG or SHA-256 match cannot certify machining.
 
 ## Design and iterate
 

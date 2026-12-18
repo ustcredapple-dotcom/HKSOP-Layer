@@ -10,7 +10,7 @@ English · [简体中文](README.zh-CN.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
-[Install](#install) · [Run a design](#run-a-design) · [Tool map](#tool-map) · [Architecture](#architecture) · [Verification](#verification)
+[Install](#install) · [Run a design](#run-a-design) · [Tool map](#tool-map) · [Library and standards](#library-and-standards) · [Architecture](#architecture) · [Verification](#verification)
 
 </div>
 
@@ -81,6 +81,8 @@ Read `result.json` for the calculation, `board.svg` for the planar layout and `b
 
 | Agent decision | MCP tools |
 | --- | --- |
+| Interview a new user and update preferences | `interview` · `feedback` |
+| Rank eligible SKUs, inspect parts and screen mechanical presets | `recommend` · `components` · `adjustment` |
 | Describe a problem and look up available physics | `example` · `validate` · `query` |
 | Find candidates, check a specific part and share an instance | `select` · `check_part` · `bind` |
 | Edit a graph without losing its constraints | `create` · `replace` · `merge` · `set_factors` · `rollback` |
@@ -88,7 +90,7 @@ Read `result.json` for the calculation, `board.svg` for the planar layout and `b
 | Compute a working point, solve targets and diagnose errors | `compile` · `trace` · `solve` · `diagnose` |
 | Inspect a large result or retrieve a drawing and parts list | `read_result` · `artifact` |
 
-Use `hksop tools` for the 18 application schemas. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
+Use `hksop tools` for the 18 reproducible operations and five local services. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
 
 ### How does an agent try a new topology?
 
@@ -108,9 +110,32 @@ assert answer["state"] == "pass"
 print(answer["tried"][-1]["witness"])
 ```
 
+## Library and standards
+
+The plugin includes the optical catalog. Attach a separate library for STEP models, drawings, mounting interfaces and kit BOMs. Teams can set priorities by use case. Personal preferences stay in the host account. Agents ask about trade-offs during the first one or two design conversations and capture later changes without reading past chats.
+
+```sh
+hksop audit-library ./candidate
+hksop attach-library ./candidate
+echo '{"type":"kit","kind":"mirror"}' | hksop components
+echo '{"requirements":{"axis":"yaw","value":3.5,"mount":"post"}}' | hksop adjustment
+```
+
+Replace `./candidate` with your library directory or set `HKSOP_LIBRARY` to the absolute path of a verified library. Without it the optical catalog still works. Set `live: true` when the load must remain mounted. A scale division alone cannot establish positioning accuracy.
+
+| Task | Reference (Chinese) |
+| --- | --- |
+| Add parts and validate assets and dependencies | [Library contract and runnable fixture](plugins/hksop-optics/hksop/standards/intake.md) |
+| Interview users and handle corrections | [Preference lifecycle](plugins/hksop-optics/hksop/standards/preferences.md) |
+| Reconstruct assemblies and check travel | [Assembly and illustrated guides](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
+| Specify dimensions, tolerances, threads and markings | [Engineering drawings](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
+| Prepare and review manufacturing files | [Manufacturing package](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
+
+The same five guides are available through MCP `resources/list`. The plugin finds existing assets, checks hashes and screens mechanical options. CAD authoring, solid interference checks, drawing production and manufacturing sign-off remain separate engineering tasks.
+
 ## Architecture
 
-Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugins/hksop-optics/hksop/cli.py) and Python API share the same `tools.run` entry point so a calculation can be replayed independently.
+Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugins/hksop-optics/hksop/cli.py) and Python API share the same `tools.run` entry point for deterministic operations so a calculation can be replayed independently.
 
 | Module | Responsibility | Allowed internal layers |
 | --- | --- | --- |
@@ -120,6 +145,9 @@ Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugi
 | [`design`](plugins/hksop-optics/hksop/design) | Revisions, topology search and placement | `language` · `library` · `engine` |
 | [`tools.py`](plugins/hksop-optics/hksop/tools.py) | Operation registry and input validation | `language` · `library` · `engine` · `design` |
 | [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | Review files, integrity checks and replay | `language` · `library` · `engine` · `design` |
+| [`preferences`](plugins/hksop-optics/hksop/preferences) | Interview state, rules and ranking | None |
+| [`storage`](plugins/hksop-optics/hksop/storage) | Local profiles and asset verification | `language` · `library` · `preferences` |
+| [`services.py`](plugins/hksop-optics/hksop/services.py) | Connect accounts and libraries outside deterministic replay | `tools` · `storage` · `preferences` · `library` · `language` |
 
 One [deployable package](plugins/hksop-optics) contains the manifest, skill and Python implementation. The [dependency tests](tests/test_boundaries.py) reject cycles and reverse imports. The language has no knowledge of brands, solvers or transports.
 

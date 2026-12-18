@@ -10,7 +10,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
-[安装](#安装) · [运行一次设计](#运行一次设计) · [工具目录](#工具目录) · [软件架构](#软件架构) · [验证范围](#验证范围)
+[安装](#安装) · [运行一次设计](#运行一次设计) · [工具目录](#工具目录) · [器件库与规范](#器件库与规范) · [软件架构](#软件架构) · [验证范围](#验证范围)
 
 </div>
 
@@ -81,6 +81,8 @@ hksop verify review
 
 | AI 要做的判断 | MCP 工具 |
 | --- | --- |
+| 初次调研与后续偏好变更 | `interview` · `feedback` |
+| 优先选型、查询器件档案、筛选预调机构 | `recommend` · `components` · `adjustment` |
 | 描述问题，查询能改变某个矢量分量的操作 | `example` · `validate` · `query` |
 | 查找候选型号，校核规格，绑定共用实物 | `select` · `check_part` · `bind` |
 | 保留约束，局部修改或回退光路 | `create` · `replace` · `merge` · `set_factors` · `rollback` |
@@ -88,7 +90,7 @@ hksop verify review
 | 计算工作点，反求参数，分析自由度和误差 | `compile` · `trace` · `solve` · `diagnose` |
 | 按需读取长结果，提取图纸和器件清单 | `read_result` · `artifact` |
 
-用 `hksop tools` 查看 18 项业务操作的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
+用 `hksop tools` 查看 18 项可复算操作和 5 项本地服务的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
 
 ### AI 怎样尝试一种新光路？
 
@@ -108,9 +110,32 @@ assert answer["state"] == "pass"
 print(answer["tried"][-1]["witness"])
 ```
 
+## 器件库与规范
+
+光学目录随插件安装。真实 STEP、加工图、安装接口和套件 BOM 通过独立的私有器件库接入。团队按用途设定基础顺序，个人偏好单独保存在宿主侧。首次使用由 AI 主动了解取舍，第二次只补缺项，日后出现明确变化再更新。插件不会扫描其他对话。
+
+```sh
+hksop audit-library ./candidate
+hksop attach-library ./candidate
+echo '{"type":"kit","kind":"mirror"}' | hksop components
+echo '{"requirements":{"axis":"yaw","value":3.5,"mount":"post"}}' | hksop adjustment
+```
+
+将 `./candidate` 换成器件库目录。也可以用绝对路径 `HKSOP_LIBRARY` 挂接已核实的库。未挂接时仍可使用光学目录。要求带载调节时传入 `live: true`，分度刻线不能证明定位精度。
+
+| 查阅任务 | 规范 |
+| --- | --- |
+| 填写新器件、审核图模和依赖 | [入库指南与可校验示例](plugins/hksop-optics/hksop/standards/intake.md) |
+| 采集偏好、区分一次性例外、更新排序 | [调研与变更规则](plugins/hksop-optics/hksop/standards/preferences.md) |
+| 复建总装、核对光轴和全行程 | [三维装配与图册](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
+| 标尺寸、公差、孔、螺纹和镭雕 | [二维制图](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
+| 区分工程审阅和加工交付 | [加工包与复验](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
+
+五份规范也能通过 MCP 的 `resources/list` 读取。插件支持检索已有图模、核对哈希和筛选机械候选。三维建模、真实装配干涉验证、出加工图及生产签署仍需独立完成。
+
 ## 软件架构
 
-AI 通过 [MCP](plugins/hksop-optics/hksop/mcp.py) 调用工具。[命令行](plugins/hksop-optics/hksop/cli.py) 和 Python API 共用同一个 `tools.run` 入口，便于独立复算。
+AI 通过 [MCP](plugins/hksop-optics/hksop/mcp.py) 调用工具。[命令行](plugins/hksop-optics/hksop/cli.py) 和 Python API 的可复算操作共用 `tools.run` 入口，便于独立复算。
 
 | 模块 | 职责 | 可以依赖的内部层 |
 | --- | --- | --- |
@@ -120,6 +145,9 @@ AI 通过 [MCP](plugins/hksop-optics/hksop/mcp.py) 调用工具。[命令行](pl
 | [`design`](plugins/hksop-optics/hksop/design) | 设计修订、拓扑搜索和布局 | `language` · `library` · `engine` |
 | [`tools.py`](plugins/hksop-optics/hksop/tools.py) | 统一的操作注册表与输入校验 | `language` · `library` · `engine` · `design` |
 | [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | 审阅文件生成、核验和复算 | `language` · `library` · `engine` · `design` |
+| [`preferences`](plugins/hksop-optics/hksop/preferences) | 调研、规则与排序 | 无 |
+| [`storage`](plugins/hksop-optics/hksop/storage) | 本地档案、文件和资源校验 | `language` · `library` · `preferences` |
+| [`services.py`](plugins/hksop-optics/hksop/services.py) | 连接宿主和个人配置，独立于复算入口 | `tools` · `storage` · `preferences` · `library` · `language` |
 
 [插件目录](plugins/hksop-optics)包含清单、技能和唯一一套 Python 实现。[依赖边界测试](tests/test_boundaries.py)检查循环引用与反向依赖。语言层只定义光路如何表达，不依赖具体厂商、求解器或调用协议。
 

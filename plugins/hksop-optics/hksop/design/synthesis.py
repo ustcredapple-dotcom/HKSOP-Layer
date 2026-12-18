@@ -56,9 +56,10 @@ def _allocate(lower, upper, available, gates):
 class _Network:
     """Build each physical instance exactly once, using the placed path lengths."""
 
-    def __init__(self, wave, power, geometry):
+    def __init__(self, wave, power, geometry, sku_rank):
         self.wave = wave
         self.table = catalog()
+        self.sku_rank = sku_rank
         self.paths = {(r["from"], r["to"]): Q(str(r["length_mm"])) for r in geometry["routes"]}
         self.maps, self.axes, self.parts = {}, {}, []
         self.vectors = {
@@ -71,8 +72,15 @@ class _Network:
 
     def choose(self, name, kind, **filters):
         options = select(kind, self.wave, **filters)
-        # Prefer a coating for the specified line, then stable SKU order.
-        options.sort(key=lambda k: (len(set(self.table[k]["band_nm"])), k))
+        # Only eligible SKUs can move up. Keep line-specific coatings first
+        # among unlisted options, then the original alphabetical SKU order.
+        options.sort(
+            key=lambda k: (
+                self.sku_rank.get(k, len(self.sku_rank)),
+                len(set(self.table[k]["band_nm"])),
+                k,
+            )
+        )
         sku = options[0] if options else None
         self.parts.append(
             dict(
@@ -195,9 +203,9 @@ class _Network:
         )
 
 
-def _tree(wave, power, allocation, geometry, gates, steer, eta, launch_eta):
+def _tree(wave, power, allocation, geometry, gates, steer, eta, launch_eta, sku_rank):
     weights, targets = allocation
-    network = _Network(wave, power, geometry)
+    network = _Network(wave, power, geometry, sku_rank)
     previous = "IN"
     trunk = network.add(
         "IN", "coupler", "Input", ["Launched"], network.choose("IN", "coupler"), eta=launch_eta
@@ -367,8 +375,25 @@ def _balance(compiled, r, names, outputs, gates, power, lower):
     )
 
 
+def _sku_rank(order):
+    if not isinstance(order, list):
+        raise ValueError("sku_order must be a list of SKU strings")
+    if not order:
+        return {}
+    table = catalog()
+    rank = {}
+    for index, sku in enumerate(order):
+        if not isinstance(sku, str) or sku not in table:
+            raise ValueError(f"sku_order[{index}] must be a catalog SKU")
+        if sku in rank:
+            raise ValueError(f"sku_order[{index}] is a duplicate SKU")
+        rank[sku] = index
+    return rank
+
+
 def _intent(spec):
-    core.keys(spec, "document requirements")
+    core.keys(spec, "document requirements", "sku_order")
+    sku_rank = _sku_rank(spec.get("sku_order", []))
     core.keys(
         spec["requirements"],
         "board_mm spacing_mm independent_power",
@@ -400,7 +425,9 @@ def _intent(spec):
     src = doc["vectors"][root["in"][0]].get("v", {})
     if set(src) != {"lambda", "power"} or any(type(x) not in (int, Q) for x in src.values()):
         raise core.Unknown("provide numeric input lambda and power only")
-    return doc, req, root, _positive(src["lambda"], "lambda"), _positive(src["power"], "power")
+    wave = _positive(src["lambda"], "lambda")
+    power = _positive(src["power"], "power")
+    return doc, req, root, wave, power, sku_rank
 
 
 def _report(solution, trials, evaluated, launch_eta, eta, lower):
@@ -453,10 +480,12 @@ def _report(solution, trials, evaluated, launch_eta, eta, lower):
 def propose(spec):
     """Try passive fiber distributions, sharing one layout budget across families.
 
+    Optional top-level sku_order ranks catalog SKUs from most preferred to
+    least preferred after filtering. Unlisted eligible SKUs remain available.
     A successful nominal design retains overall unknown status until the assumed
     optical losses and mechanical dimensions have been checked independently.
     """
-    doc, req, root, wave, power = _intent(spec)
+    doc, req, root, wave, power, sku_rank = _intent(spec)
     outputs = root["out"]
     n = len(outputs)
     launch_eta, eta = _requirements(req, n)
@@ -536,7 +565,9 @@ def propose(spec):
             if geometry["state"] != "pass":
                 row.update(state=geometry["state"], issues=geometry["issues"])
                 continue
-            candidate, bom = _tree(wave, power, allocation, geometry, gates, steer, eta, launch_eta)
+            candidate, bom = _tree(
+                wave, power, allocation, geometry, gates, steer, eta, launch_eta, sku_rank
+            )
             for key in ("source", "note"):
                 if key in root:
                     candidate["maps"]["System"][key] = root[key]

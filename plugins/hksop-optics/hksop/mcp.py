@@ -4,8 +4,9 @@ import json
 import sys
 from collections import OrderedDict
 from hashlib import sha256
+from importlib.resources import files
 
-from hksop import __version__
+from hksop import __version__, services
 from hksop.delivery import render
 from hksop.tools import TOOLS, decode, describe, encode, run
 
@@ -45,6 +46,18 @@ _ARTIFACT = {
 }
 
 _EXAMPLES = {f"hksop://examples/{key}": key for key in ("fiber", "steering", "drift")}
+
+
+_GUIDES = {
+    f"hksop://standards/{name}": name
+    for name in (
+        "intake",
+        "preferences",
+        "engineering/assembly",
+        "engineering/drawing",
+        "engineering/manufacturing",
+    )
+}
 
 
 def compact(value):
@@ -130,7 +143,7 @@ class Results:
             }
         # Transport numbers are parsed exactly by the language codec, then
         # converted to portable JSON for clients with binary floating point.
-        data = json.loads(encode(run(name, self.resolve(args))))
+        data = json.loads(encode(services.dispatch(name, self.resolve(args))))
         key = self.put(data)
         if len(self.entries[key]) <= PAGE:
             return {"result_id": key, "result": data}
@@ -186,7 +199,7 @@ class Server:
                 "protocolVersion": requested if requested in PROTOCOLS else PROTOCOLS[0],
                 "serverInfo": {"name": "hksop-optics", "version": __version__},
                 "capabilities": {"tools": {"listChanged": False}, "resources": {}},
-                "instructions": "Call example for fiber, steering or drift. Result IDs live for this session only. Unknown means unproved. No output releases manufacture.",
+                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Read the standards resources before engineering work. Unknown is unproved. No tool releases manufacture.",
             }
         elif method == "ping":
             result = {}
@@ -198,11 +211,32 @@ class Server:
                     {"uri": uri, "name": key, "mimeType": "application/json"}
                     for uri, key in _EXAMPLES.items()
                 ]
+                + [
+                    {"uri": uri, "name": key, "mimeType": "text/markdown"}
+                    for uri, key in _GUIDES.items()
+                ]
             }
         elif method == "resources/templates/list":
             result = {"resourceTemplates": []}
         elif method == "resources/read":
             uri = params.get("uri")
+            if isinstance(uri, str) and uri in _GUIDES:
+                guide = files("hksop").joinpath(
+                    "standards", *_GUIDES[uri].split("/")[:-1], _GUIDES[uri].split("/")[-1] + ".md"
+                )
+                return {
+                    "jsonrpc": "2.0",
+                    "id": rid,
+                    "result": {
+                        "contents": [
+                            {
+                                "uri": uri,
+                                "mimeType": "text/markdown",
+                                "text": guide.read_text(encoding="utf-8"),
+                            }
+                        ]
+                    },
+                }
             if not isinstance(uri, str) or uri not in _EXAMPLES:
                 return failure(-32002, "unknown resource", rid)
             example = run("example", {"name": _EXAMPLES[uri]})
@@ -210,13 +244,21 @@ class Server:
                 "contents": [{"uri": uri, "mimeType": "application/json", "text": encode(example)}]
             }
         elif method == "tools/list":
-            tools = describe() + [_READ, _ARTIFACT]
+            tools = describe() + services.describe() + [_READ, _ARTIFACT]
             for tool in tools:
-                tool["annotations"] = {"readOnlyHint": True, "openWorldHint": False}
+                tool["annotations"] = {
+                    "readOnlyHint": tool["name"] != "feedback",
+                    "openWorldHint": False,
+                }
+                if tool["name"] == "feedback":
+                    tool["annotations"].update(destructiveHint=True, idempotentHint=True)
             result = {"tools": tools}
         elif method == "tools/call":
             name = params.get("name")
-            if not isinstance(name, str) or name not in TOOLS.keys() | {"read_result", "artifact"}:
+            if not isinstance(name, str) or name not in TOOLS.keys() | services.ACTIONS.keys() | {
+                "read_result",
+                "artifact",
+            }:
                 return failure(-32602, "unknown tool", rid)
             try:
                 result = tool_response(self.results.invoke(name, params.get("arguments", {})))

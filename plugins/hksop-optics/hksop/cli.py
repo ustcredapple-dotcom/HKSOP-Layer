@@ -4,8 +4,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from hksop import __version__
+from hksop import __version__, services
 from hksop.delivery import issue, verify
+from hksop.storage import library
 from hksop.tools import TOOLS, decode, describe, encode, run
 
 
@@ -17,6 +18,17 @@ def main(argv=None) -> int:
     actions.add_parser("tools", help="Print application tool schemas")
     check = actions.add_parser("verify", help="Recompute and compare a review bundle")
     check.add_argument("folder", type=Path)
+    for name in ("audit-library", "attach-library"):
+        actions.add_parser(
+            name,
+            help="Verify a local library"
+            if name == "audit-library"
+            else "Verify and remember a local library",
+        ).add_argument("folder", type=Path)
+    for name, action in services.ACTIONS.items():
+        actions.add_parser(name, help=action.description).add_argument(
+            "input", nargs="?", help="JSON file, defaults to stdin"
+        )
     for name, tool in TOOLS.items():
         cmd = actions.add_parser(name, help=tool.about, description=tool.about)
         source = cmd.add_mutually_exclusive_group()
@@ -31,7 +43,18 @@ def main(argv=None) -> int:
             serve()
             return 0
         if args.action == "tools":
-            result = describe()
+            result = describe() + services.describe()
+        elif args.action in ("audit-library", "attach-library"):
+            result = (library.audit if args.action == "audit-library" else library.attach)(
+                args.folder
+            )
+        elif args.action in services.ACTIONS:
+            raw = (
+                Path(args.input).read_bytes()
+                if args.input not in (None, "-")
+                else sys.stdin.buffer.read()
+            )
+            result = services.dispatch(args.action, decode(raw or b"{}"))
         elif args.action == "verify":
             result = verify(args.folder, run)
         else:
@@ -52,6 +75,6 @@ def main(argv=None) -> int:
                 result = issue(args.bundle, args.action, request, result)
         sys.stdout.buffer.write((encode(result) + "\n").encode())
         return 0
-    except (OSError, ValueError, RecursionError) as exc:
+    except (OSError, ValueError, RecursionError, TypeError, KeyError) as exc:
         print(encode({"state": "invalid", "reason": str(exc)}), file=sys.stderr)
         return 2

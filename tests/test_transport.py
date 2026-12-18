@@ -31,11 +31,12 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.account = self.enterContext(TemporaryDirectory())
         self.proc = await asyncio.create_subprocess_exec(
             *COMMAND,
             "mcp",
             cwd=self.root,
-            env=environment(),
+            env=dict(environment(), HKSOP_HOME=self.account),
             limit=2**22,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
@@ -98,6 +99,31 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         if invalid:
             self.assertEqual(data["state"], "invalid")
         return data
+
+    async def test_standards_and_account_actions(self):
+        await self.initialize()
+        tools = {t["name"]: t for t in (await self.rpc("tools/list"))["tools"]}
+        self.assertFalse(tools["feedback"]["annotations"]["readOnlyHint"])
+        self.assertTrue(tools["interview"]["annotations"]["readOnlyHint"])
+        r = await self.call("interview", {"conversation_id": "first"})
+        self.assertTrue(r["result"]["questions"])
+        a = await self.call(
+            "feedback",
+            {
+                "conversation_id": "first",
+                "form_id": "one",
+                "expected_revision": 0,
+                "items": [],
+                "finish": True,
+            },
+        )
+        self.assertEqual(a["result"]["stage"], "complete")
+        resources = (await self.rpc("resources/list"))["resources"]
+        standards = [r for r in resources if r["mimeType"] == "text/markdown"]
+        self.assertEqual(len(standards), 5)
+        for row in standards:
+            content = (await self.rpc("resources/read", {"uri": row["uri"]}))["contents"][0]
+            self.assertTrue(content["text"].startswith("# "))
 
     async def test_discovery_examples_and_exact_results(self):
         await self.initialize()

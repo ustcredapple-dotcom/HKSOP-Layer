@@ -83,6 +83,7 @@ PARAMS = {
     "rules": field(
         "object", "Map unresolved operation names to lists of replacement HKSOP/0.7 documents."
     ),
+    "sku_order": array("string", "Prefer these SKUs in order, after mandatory filters."),
     "budget": field("integer", "Maximum search work."),
     "design": field("object", "HKSOP-Design/1 revision, including checksum."),
     "map_id": field("string", "Mapping to replace."),
@@ -315,7 +316,7 @@ TOOLS = {
     "propose": Tool(
         "Synthesize 2–32 passive fiber outputs. Check local independence, candidate parts, board and power balance.",
         "document requirements",
-        "",
+        "sku_order",
         propose,
     ),
     "search": Tool(
