@@ -6,7 +6,7 @@
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "HKSOP Optics MCP",
+        "displayName": "HKSOP-Layer",
         "shortDescription": "Synthesize, analyze and verify optical designs",
         "defaultPrompt": ["Design an optical system from my input, outputs and constraints."]
       }

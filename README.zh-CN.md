@@ -1,12 +1,12 @@
 <div align="center">
 
-# HKSOP Optics MCP
+# HKSOP-Layer
 
 **供 AI 智能体使用的光学自动设计插件**
 
 [English](README.md) · 简体中文
 
-[![自动验证](https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP/actions/workflows/ci.yml)
+[![自动验证](https://github.com/ustcredapple-dotcom/HKSOP-Layer/actions/workflows/ci.yml/badge.svg)](https://github.com/ustcredapple-dotcom/HKSOP-Layer/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
@@ -27,15 +27,15 @@
 **Codex** · 确认宿主环境中 `python3` 指向受支持的版本，再添加插件源并安装。
 
 ```sh
-codex plugin marketplace add ustcredapple-dotcom/HKSOP-Optics-MCP
+codex plugin marketplace add ustcredapple-dotcom/HKSOP-Layer
 codex plugin add hksop-optics@hksop
 ```
 
 **其他 MCP 客户端** · 在虚拟环境中安装计算程序。
 
 ```sh
-git clone https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP.git
-cd HKSOP-Optics-MCP
+git clone https://github.com/ustcredapple-dotcom/HKSOP-Layer.git
+cd HKSOP-Layer
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .

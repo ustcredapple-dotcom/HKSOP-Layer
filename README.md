@@ -1,12 +1,12 @@
 <div align="center">
 
-# HKSOP Optics MCP
+# HKSOP-Layer
 
 **Optical design tools for AI agents**
 
 English · [简体中文](README.zh-CN.md)
 
-[![Verify](https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP/actions/workflows/ci.yml)
+[![Verify](https://github.com/ustcredapple-dotcom/HKSOP-Layer/actions/workflows/ci.yml/badge.svg)](https://github.com/ustcredapple-dotcom/HKSOP-Layer/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
@@ -27,15 +27,15 @@ Python 3.11+ is required. The plugin runs locally over standard input and output
 **Codex** · Add the marketplace and install its single plugin. Make sure `python3` on the host's PATH is version 3.11 or later.
 
 ```sh
-codex plugin marketplace add ustcredapple-dotcom/HKSOP-Optics-MCP
+codex plugin marketplace add ustcredapple-dotcom/HKSOP-Layer
 codex plugin add hksop-optics@hksop
 ```
 
 **Other MCP clients** · Install the engine into a virtual environment.
 
 ```sh
-git clone https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP.git
-cd HKSOP-Optics-MCP
+git clone https://github.com/ustcredapple-dotcom/HKSOP-Layer.git
+cd HKSOP-Layer
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install .
