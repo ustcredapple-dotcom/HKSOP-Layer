@@ -1,0 +1,170 @@
+"""Deterministic local review bundles. Only issue() writes to disk.
+
+A replay checks the supplied request against the current engine. It cannot
+authenticate an author or establish that a physical design is ready to build.
+"""
+
+import csv
+import os
+import re
+import stat
+import unicodedata
+from hashlib import sha256
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from hksop.design.layout import svg
+from hksop.engine.pipeline import plain
+from hksop.language import core
+
+FORMAT = "HKSOP-Delivery/1"
+_BASE = {"request.json", "result.json", "manifest.json"}
+_PROPOSAL = _BASE | {"board.svg", "bom.csv"}
+_COLUMNS = ("instance", "kind", "brand", "sku", "proxy", "status", "source")
+
+
+def _ordered(value):
+    """Object member order in a report may depend on the process hash seed."""
+    if isinstance(value, dict):
+        return {key: _ordered(value[key]) for key in sorted(value)}
+    if isinstance(value, list):
+        return [_ordered(item) for item in value]
+    return value
+
+
+def _encode(value, *, keep_order=False):
+    # Use the same representation for a Python decimal and its replayed Fraction.
+    exact = core.loads(core.dumps(value))
+    return (core.dumps(exact if keep_order else _ordered(exact)) + "\n").encode("utf-8")
+
+
+def _cell(value):
+    """Keep each field on one line and neutralize spreadsheet formula prefixes."""
+    if value is None:
+        return ""
+    text = "".join(" " if unicodedata.category(c) in ("Cc", "Cf") else c for c in str(value))
+    if unicodedata.normalize("NFKC", text).lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + text
+    return text
+
+
+def _bom(parts):
+    core.check(isinstance(parts, list), "expected a list of parts")
+    stream = StringIO(newline="")
+    writer = csv.writer(stream, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    writer.writerow(_COLUMNS)
+    for row in parts:
+        core.check(isinstance(row, dict), "expected a component record")
+        writer.writerow(_cell(row.get(key)) for key in _COLUMNS)
+    return stream.getvalue().encode("utf-8-sig")
+
+
+def _manifest(action, files):
+    core.check(
+        isinstance(action, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", action),
+        "invalid action name",
+    )
+    return _encode(
+        {
+            "format": FORMAT,
+            "action": action,
+            "manufacturing_released": False,
+            "files": {name: sha256(data).hexdigest() for name, data in files.items()},
+        }
+    )
+
+
+def render(action: str, request: dict, result: dict) -> dict[str, bytes]:
+    """Render once, keeping the complete graph and its views only in result.json."""
+    core.check(isinstance(request, dict), "expected a request object")
+    if isinstance(result, dict):
+        core.check(
+            result.get("manufacturing_released", False) is False,
+            "a review bundle cannot release manufacturing",
+        )
+    # Preserve the user's declaration order for deterministic graph traversal.
+    files = {"request.json": _encode(request, keep_order=True), "result.json": _encode(result)}
+    if action == "propose" and isinstance(result, dict) and result.get("design") is not None:
+        try:
+            views = result["design"]["views"]
+            layout = plain(core.loads(core.dumps(views["layout"]["payload"])))
+            files["board.svg"] = svg(layout).encode("utf-8")
+            files["bom.csv"] = _bom(views["parts"]["payload"])
+        except (KeyError, IndexError, TypeError, AttributeError, ArithmeticError) as exc:
+            raise ValueError("invalid proposal views") from exc
+    files["manifest.json"] = _manifest(action, files)
+    return files
+
+
+def issue(folder, action, request, result) -> dict:
+    """Publish a complete bundle to a fresh directory, never merge into an existing one."""
+    root = Path(folder)
+    if root.exists() or root.is_symlink():
+        raise FileExistsError(root)
+    files = render(action, request, result)
+    root.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=root.parent, prefix=".hksop-") as staging:
+        bundle = Path(staging) / "bundle"
+        bundle.mkdir()
+        for name, data in files.items():
+            (bundle / name).write_bytes(data)
+        if root.exists() or root.is_symlink():
+            raise FileExistsError(root)
+        bundle.rename(root)
+    return dict(
+        state="pass",
+        action=action,
+        files=sorted(files),
+        verified=False,
+        scope="File export only. Replay has not run.",
+        manufacturing_released=False,
+    )
+
+
+def _snapshot(root):
+    """Read a fixed, flat set of regular files. Never open a path from the manifest."""
+    core.check(not root.is_symlink() and root.is_dir(), "expected a regular bundle directory")
+    names = {item.name for item in root.iterdir()}
+    core.check(names == _BASE or names == _PROPOSAL, "unexpected bundle file set")
+    files = {}
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    for name in sorted(names):
+        path = root / name
+        info = path.lstat()
+        core.check(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "unsafe file " + name)
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            core.check(os.path.samestat(info, os.fstat(stream.fileno())), "file changed " + name)
+            files[name] = stream.read()
+    return files
+
+
+def verify(folder, run) -> dict:
+    """Verify checksums, execute the recorded request, then compare every rendered byte."""
+    try:
+        files = _snapshot(Path(folder))
+    except OSError as exc:
+        raise ValueError("cannot read bundle") from exc
+    raw = files.pop("manifest.json")
+    meta = core.loads(raw.decode("utf-8"))
+    core.keys(meta, "format action files manufacturing_released")
+    action = meta["action"]
+    core.check(raw == _manifest(action, files), "invalid manifest or changed bundle files")
+    request = core.loads(files["request.json"].decode("utf-8"))
+    core.check(isinstance(request, dict), "expected a request object")
+    # The callback receives only the action and request, never any cached answer.
+    fresh = run(action, request)
+    expected = render(action, request, fresh)
+    files["manifest.json"] = raw
+    core.check(files.keys() == expected.keys(), "replay produced a different file set")
+    for name, content in expected.items():
+        core.check(files[name] == content, "replay differs in " + name)
+    return dict(
+        state="pass",
+        action=action,
+        files=sorted(files),
+        verified=True,
+        recomputed=True,
+        scope="Integrity and reproducibility only. Authorship and physical performance are unverified.",
+        manufacturing_released=False,
+    )

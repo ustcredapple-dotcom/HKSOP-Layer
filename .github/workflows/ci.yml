@@ -1,0 +1,25 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install the packaged plugin engine
+        run: python -m pip install .
+      - name: Test public APIs and architecture
+        run: python -B -m unittest discover -s tests -v
+      - name: Replay from outside the source tree
+        working-directory: ${{ runner.temp }}
+        run: |
+          hksop propose --example fiber --bundle optical-review
+          hksop verify optical-review

@@ -1,0 +1,111 @@
+"""Enforce dependency direction without importing or executing production code."""
+
+import ast
+import sys
+import unittest
+from graphlib import CycleError, TopologicalSorter
+from importlib.util import resolve_name
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "plugins" / "hksop-optics" / "hksop"
+LAYERS = {
+    "language": set(),
+    "library": {"language"},
+    "engine": {"language", "library"},
+    "design": {"language", "library", "engine"},
+    "tools": {"language", "library", "engine", "design"},
+    "delivery": {"language", "library", "engine", "design"},
+    "cli": {"tools", "delivery", "mcp"},
+    "mcp": {"tools", "delivery"},
+    "__main__": {"cli"},
+}
+# A package is not a blanket license to depend on every sibling.
+PEERS = {
+    "language.compiler": {"language.core"},
+    "engine.pipeline": set(),
+    "engine.solver": {"engine.linear"},
+    "engine.analysis": {"engine.point", "engine.pipeline", "engine.solver"},
+    "design.search": {"design.document"},
+    "design.synthesis": {"design.document", "design.layout"},
+}
+METADATA = {"__version__", "__author__", "__license__", "__all__", "VERSION"}
+
+
+def imports(tree, package):
+    """Resolve both 'from . import x' and 'from .x import function' to modules."""
+    packages = {"hksop", *("hksop." + name for name in ("language", "library", "engine", "design"))}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name, alias.asname or alias.name, set()
+        elif isinstance(node, ast.ImportFrom):
+            name = "." * node.level + (node.module or "")
+            try:
+                base = resolve_name(name, package)
+            except ImportError as exc:
+                raise AssertionError(f"line {node.lineno}: relative import escapes hksop") from exc
+            if base in packages:
+                for alias in node.names:
+                    if alias.name not in METADATA:
+                        yield (
+                            node.lineno,
+                            base + "." + alias.name,
+                            alias.asname or alias.name,
+                            set(),
+                        )
+            else:
+                yield node.lineno, base, None, {alias.name for alias in node.names}
+
+
+def allowed(source, target):
+    if source == "design.layout":
+        return target == "language.core"
+    layer = source.split(".")[0]
+    return target.split(".")[0] in LAYERS[layer] or target in PEERS.get(source, ())
+
+
+class Boundaries(unittest.TestCase):
+    def test_initializers_only_declare_metadata(self):
+        for path in ROOT.rglob("__init__.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for i, node in enumerate(tree.body):
+                if i == 0 and ast.get_docstring(tree) is not None:
+                    continue
+                with self.subTest(path=path.relative_to(ROOT), line=node.lineno):
+                    self.assertIsInstance(node, ast.Assign)
+                    self.assertEqual(len(node.targets), 1)
+                    self.assertIsInstance(node.targets[0], ast.Name)
+                    self.assertIn(node.targets[0].id, METADATA)
+                    ast.literal_eval(node.value)
+
+    def test_import_graph(self):
+        graph = {}
+        for path in sorted(ROOT.rglob("*.py")):
+            if path.name == "__init__.py":
+                continue
+            source = ".".join(path.relative_to(ROOT).with_suffix("").parts)
+            self.assertIn(source.split(".")[0], LAYERS, source)
+            package = ("hksop." + source).rpartition(".")[0]
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            graph[source] = set()
+            for line, name, alias, symbols in imports(tree, package):
+                location = f"{source}:{line} imports {name}"
+                if name.split(".")[0] != "hksop":
+                    self.assertIn(name.split(".")[0], sys.stdlib_module_names, location)
+                    continue
+                target = name.removeprefix("hksop.")
+                self.assertTrue(allowed(source, target), location)
+                graph[source].add(target)
+                if source == "design.layout":
+                    # Geometry uses the language only to read exact JSON quantities.
+                    accesses = {
+                        n.attr
+                        for n in ast.walk(tree)
+                        if isinstance(n, ast.Attribute) and ast.unparse(n.value) == alias
+                    }
+                    self.assertLessEqual(accesses | symbols, {"loads", "dumps"}, location)
+        self.assertTrue(graph, "production package missing")
+        try:
+            tuple(TopologicalSorter(graph).static_order())
+        except CycleError as exc:
+            self.fail("import cycle: " + " -> ".join(exc.args[1]))

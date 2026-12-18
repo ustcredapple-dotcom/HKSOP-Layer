@@ -1,0 +1,126 @@
+<div align="center">
+
+# HKSOP Optics MCP
+
+**供 AI 智能体使用的光学自动设计插件**
+
+[English](README.md) · 简体中文
+
+[![自动验证](https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
+[![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
+
+[安装](#安装) · [运行一次设计](#运行一次设计) · [工具目录](#工具目录) · [软件架构](#软件架构) · [验证范围](#验证范围)
+
+</div>
+
+给出输入光束、期望输出和约束，AI 提出候选光路。HKSOP 计算各支路的输出，求出同时满足目标的控制量，检查空间布局，再把失败原因和误差来源交给 AI 修改设计。
+
+![399 nm 光纤一分三的理想模型，三个支路各有独立调功器件](docs/optical-path.svg)
+
+> **为什么需要三个调节自由度？** 把 100 mW 无损地分成三路，确定其中两路的功率后，第三路也随之确定。为了让任意一路调功时保持另外两路不变，示例在各支路加入可调衰减，并把弃光纳入功率账。此时工作点的功率雅可比矩阵达到秩 3。
+
+## 安装
+
+需要 Python 3.11 或更高版本。插件通过本机标准输入输出通信，运行时只用 Python 标准库。AI 模型由宿主提供。
+
+**Codex** · 确认宿主环境中 `python3` 指向受支持的版本，再添加插件源并安装。
+
+```sh
+codex plugin marketplace add ustcredapple-dotcom/HKSOP-Optics-MCP
+codex plugin add hksop-optics@hksop
+```
+
+**其他 MCP 客户端** · 在虚拟环境中安装计算程序。
+
+```sh
+git clone https://github.com/ustcredapple-dotcom/HKSOP-Optics-MCP.git
+cd HKSOP-Optics-MCP
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install .
+```
+
+把配置中的可执行文件改为安装后的绝对路径。Windows 对应 `.venv\Scripts\hksop.exe`。
+
+```json
+{
+  "mcpServers": {
+    "optics": {
+      "command": "/absolute/path/to/.venv/bin/hksop",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+## 运行一次设计
+
+安装后，可以直接把这段需求交给 AI。
+
+> 一根 399 nm 光纤输入，功率 100 mW。输出到三根光纤，每路至少 20 mW，可独立调功。三个耦合头同向，后两个相距 100 mm，面包板不超过 450 × 350 mm。请列出功率损耗、约束冲突及仍需验证的条件。
+
+也可以在已激活的虚拟环境中直接复算。每次导出请使用新目录。
+
+```sh
+hksop propose --example fiber --bundle review
+hksop verify review
+```
+
+在 `result.json` 中查计算结果，在 `board.svg` 中看二维布局，在 `bom.csv` 中核对候选型号和来源。审阅目录同时包含原始请求与文件清单。验证时程序会核对哈希并重新计算。
+
+| 可运行的设计问题 | 检查什么 | 预期结果 |
+| --- | --- | --- |
+| [光纤一分三](plugins/hksop-optics/hksop/examples/fiber.json) · `propose` | 功率守恒和独立调节 | 各路约 26.67 mW，合计弃光 20 mW，控制秩为 3 |
+| [差动转向](plugins/hksop-optics/hksop/examples/steering.json) · `search` | AI 提供的两种新拓扑 | 排除分光前共用一面转向镜的结构。取 4 µrad 联动设定，两路分别偏转 +8 和 −8 µrad |
+| [锁定误差](plugins/hksop-optics/hksop/examples/drift.json) · `diagnose` | 传播 230 mm 后能否达标 | 镜面角漂移 ±5 µrad 引起 ±2.3 µm 位置偏差，超过 ±0.5 µm 容差 |
+
+**如何判断结果。** 第一个例子假设光学元件理想、耦合效率为 100%。固定这组调节角时，各路输出耦合效率至少要达到 75% 才能交付 20 mW。名义工作点通过，整体可行性仍为 `unknown`。以上结果均未放行制造。
+
+## 工具目录
+
+| AI 要做的判断 | MCP 工具 |
+| --- | --- |
+| 描述问题，查询能改变某个矢量分量的操作 | `example` · `validate` · `query` |
+| 查找候选型号，校核规格，绑定共用实物 | `select` · `check_part` · `bind` |
+| 保留约束，局部修改或回退光路 | `create` · `replace` · `merge` · `set_factors` · `rollback` |
+| 比较拓扑，综合候选，安排空间布局 | `search` · `propose` · `layout` |
+| 计算工作点，反求参数，分析自由度和误差 | `compile` · `trace` · `solve` · `diagnose` |
+| 按需读取长结果，提取图纸和器件清单 | `read_result` · `artifact` |
+
+用 `hksop tools` 查看 18 项业务操作的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
+
+```python
+from hksop.tools import run
+
+request = run("example", {"name": "steering"})
+answer = run(**request)
+assert answer["state"] == "pass"
+print(answer["tried"][-1]["witness"])
+```
+
+## 软件架构
+
+```text
+MCP stdio ──┐                     ┌─ language   图、单位与约束语义
+CLI ────────┼─ tools.run ─────────┼─ library    物理模型与 LBTEK 目录
+Python ─────┘                     ├─ engine     正向计算、精确求解与灵敏度
+                                  └─ design     修订、拓扑搜索与空间布局
+                  delivery  ──────────  审阅资料与独立复算
+```
+
+[插件目录](plugins/hksop-optics)包含清单、技能和唯一一套 Python 实现。[依赖边界测试](tests/test_boundaries.py)检查循环引用与反向依赖。语言层只定义光路如何表达，不依赖具体厂商、求解器或调用协议。
+
+- [语言规范](plugins/hksop-optics/skills/optical-design/references/language.md) · HKSOP/0.7 矢量、映射、约束、共享因素和周期角。
+- [物理模型与器件库](plugins/hksop-optics/skills/optical-design/references/optics.md) · 85 款 LBTEK 光学件、3 款 LBTEK 镜架和 3 款 Kungshu 镜架。Kungshu 借用对应 LBTEK 型号的参数，实际安装与标定仍需核实。
+- [空间布局](plugins/hksop-optics/skills/optical-design/references/layout.md) · 板面边界、端口、间隙、光束通道、搜索预算与能力范围。
+
+## 验证范围
+
+```sh
+python -B -m unittest discover -s tests -v
+```
+
+精确求解覆盖有界仿射关系和周期等式。非线性模型给出工作点与局部灵敏度。遇到新拓扑，由 AI 提出分解规则。搜索预算耗尽或现有模型无法证明时，结果保留 `unknown`。三维装配、实际耦合效率与锁定稳定性需要单独验证。
+
+[使用许可](LICENSE) · 保留所有权利。

@@ -1,0 +1,12 @@
+{
+  "name": "hksop",
+  "interface": { "displayName": "HKSOP" },
+  "plugins": [
+    {
+      "name": "hksop-optics",
+      "source": { "source": "local", "path": "./plugins/hksop-optics" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Engineering"
+    }
+  ]
+}

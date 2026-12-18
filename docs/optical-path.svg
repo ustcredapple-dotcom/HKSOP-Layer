@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1120 322" width="1120" height="322" role="img" aria-labelledby="title desc">
+  <title id="title">HKSOP · 399 nm, 100 mW → 3 × 26.67 mW</title>
+  <desc id="desc">An ideal half-wave plate and polarizing splitter network with separate attenuation and beam dumps. Nominal power, no insertion loss. Schematic only.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1" fill="#243a4c"/>
+    </pattern>
+    <g id="cube" stroke="#98c4dd" stroke-width="1.8">
+      <rect x="-15" y="-15" width="30" height="30" rx="2" fill="#143650"/>
+      <path d="M-14 14L14 -14"/>
+    </g>
+    <g id="plate">
+      <ellipse rx="6.5" ry="20" fill="#68e1cb" transform="rotate(18)"/>
+      <path stroke="#c4fff4" d="M3 -15 L-7 14"/>
+    </g>
+    <g id="arm">
+      <path stroke="#67e6d2" d="M0 0H465" stroke-width="2.5"/>
+      <path fill="none" stroke="#67e6d2" stroke-width="2.5" d="M68 -5L77 0L68 5M346 -5L355 0L346 5"/>
+      <path d="M217 0V28" stroke-width="2" stroke="#ffc789"/>
+      <path d="M205 29H229" stroke-width="6" stroke="#ffc789"/>
+      <g transform="translate(144 0)">
+      <ellipse rx="6.5" ry="20" fill="#68e1cb" transform="rotate(18)"/>
+      <path stroke="#c4fff4" d="M3 -15 L-7 14"/>
+    </g>
+      <g transform="translate(217 0) scale(1 -1)" stroke="#98c4dd" stroke-width="1.8">
+      <rect x="-15" y="-15" width="30" height="30" rx="2" fill="#143650"/>
+      <path d="M-14 14L14 -14"/>
+    </g>
+      <path d="M388 -12H416V12H388Z" stroke="#acd9ec" fill="#173a50" stroke-width="1.5"/>
+      <ellipse cx="388" cy="0" rx="4" ry="12" fill="#bcfaf2"/>
+      <rect x="416" y="-5" width="10" height="10" fill="#95b5cb"/>
+      <text x="482" y="6" font-size="19" fill="#e5f6f5">26.67 mW</text>
+    </g>
+  </defs>
+  <rect width="1120" height="322" rx="14" fill="#0b1c2b"/>
+  <rect width="1120" height="322" rx="14" fill="url(#grid)"/>
+  <g font-family="ui-monospace,SFMono-Regular,Consolas,monospace" fill="#cee2ed">
+    <g font-size="14" letter-spacing="2.6" fill="#93b5ca">
+      <text x="40" y="39">01 / INPUT</text>
+      <text x="348" y="39">02 / SPLIT</text>
+      <text x="582" y="39">03 / CONTROL</text>
+      <text x="878" y="39">04 / FIBER OUT</text>
+    </g>
+    <path fill="none" stroke="#557285" stroke-dasharray="3 4" d="M40 231H210L278 277H358"/><text x="40" y="194" font-size="27" fill="#fff" font-weight="bold">399 nm</text>
+    <text x="40" y="218" font-size="18" fill="#67e6d2">100 mW</text>
+    <path stroke="#67e6d2" stroke-width="2.5" fill="none" d="M390 314V88H450M390 168H450M390 249H450"/>
+    <path d="M385 310L390 301L395 310M385 127L390 118L395 127" fill="none" stroke="#67e6d2" stroke-width="2.5"/>
+    <g transform="translate(390 280) rotate(90)"><use xlink:href="#plate"/></g>
+    <use xlink:href="#cube" x="390" y="249"/>
+    <g transform="translate(390 208) rotate(90)"><use xlink:href="#plate"/></g>
+    <use xlink:href="#cube" x="390" y="168"/>
+    <path d="M374 104L406 72" stroke="#b9d5e5" stroke-width="7"/>
+    <use xlink:href="#arm" x="450" y="88"/>
+    <use xlink:href="#arm" x="450" y="168"/>
+    <use xlink:href="#arm" x="450" y="249"/>
+    <g fill="#93b5ca" font-size="14">
+      <text x="40" y="301">IDEAL MODEL</text>
+      <text x="265" y="301">HWP + PBS</text>
+      <text x="574" y="301" fill="#ffc789">20 mW TOTAL DUMP</text>
+      <text x="888" y="301" fill="#67e6d2">RANK 3 / 3</text>
+    </g>
+  </g>
+</svg>

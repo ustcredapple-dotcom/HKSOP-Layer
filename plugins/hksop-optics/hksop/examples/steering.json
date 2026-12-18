@@ -1,0 +1,126 @@
+{
+  "budget": 16,
+  "models": ["bench@1"],
+  "targets": ["A.da", "B.da"],
+  "document": {
+    "format": "HKSOP/0.7",
+    "id": "DifferentialSteering",
+    "mode": "intent",
+    "root": "System",
+    "units": {"lambda": "nm", "power": "mW", "dx": "um", "da": "urad"},
+    "vectors": {"I": {"v": {"lambda": 556, "power": 10, "dx": 0, "da": 0}}, "A": {}, "B": {}},
+    "maps": {"System": {"op": "UserDifferential", "in": ["I"], "out": ["A", "B"]}},
+    "constraints": [
+      {"use": "target", "lhs": "A.da", "cmp": "==", "rhs": 8},
+      {"use": "target", "lhs": "B.da", "cmp": "==", "rhs": -8},
+      {"use": "target", "lhs": "A.power", "cmp": "==", "rhs": 5},
+      {"use": "target", "lhs": "B.power", "cmp": "==", "rhs": 5},
+      {"use": "accept", "lhs": ["-", "A.da", "B.da"], "cmp": "==", "rhs": 16},
+      {"use": "accept", "lhs": ["+", "A.da", "B.da"], "cmp": "==", "rhs": 0, "tol": 4}
+    ],
+    "meta": {
+      "scope": "Ideal lossless split at 556 nm. Mirror linkage, travel and common drift are illustrative assumptions. No hardware calibration."
+    }
+  },
+  "rules": {
+    "UserDifferential": [
+      {
+        "format": "HKSOP/0.7",
+        "id": "DriftAndPair",
+        "mode": "candidate",
+        "root": "G",
+        "vectors": {"Input": {}, "X": {}, "P": {}, "Q": {}},
+        "maps": {
+          "G": {"op": "group", "in": ["Input"], "out": ["P", "Q"], "children": ["Drift", "Pair"]},
+          "Drift": {
+            "op": "bench_space",
+            "in": ["Input"],
+            "out": ["X"],
+            "params": {"fields": ["lambda", "power", "dx", "da"], "length": 50}
+          },
+          "Pair": {"op": "UserPair", "in": ["X"], "out": ["P", "Q"]}
+        }
+      }
+    ],
+    "UserPair": [
+      {
+        "format": "HKSOP/0.7",
+        "id": "SteerThenSplit",
+        "mode": "candidate",
+        "root": "G",
+        "vectors": {"x": {}, "y": {}, "a": {}, "b": {}},
+        "maps": {
+          "G": {"op": "group", "in": ["x"], "out": ["a", "b"], "children": ["M", "S"]},
+          "M": {
+            "op": "bench_mirror",
+            "hardware": "BDM1-A/M",
+            "in": ["x"],
+            "out": ["y"],
+            "params": {"fields": ["lambda", "power", "dx", "da"], "turn": ["@drive", "@bias"]}
+          },
+          "S": {
+            "op": "bench_sampler",
+            "hardware": "BS1255-A/S",
+            "in": ["y"],
+            "out": ["a", "b"],
+            "params": {"fields": ["lambda", "power", "dx", "da"], "reflectance": 0.5}
+          }
+        },
+        "factors": {
+          "drive": {"role": "control", "unit": "urad", "value": 0, "range": [-4, 4], "source": "Assumed travel"},
+          "bias": {
+            "role": "noise",
+            "unit": "urad",
+            "value": 0,
+            "range": [-1, 1],
+            "source": "Assumed common drift"
+          }
+        }
+      },
+      {
+        "format": "HKSOP/0.7",
+        "id": "SplitThenSteer",
+        "mode": "candidate",
+        "root": "G",
+        "vectors": {"x": {}, "p": {}, "q": {}, "a": {}, "b": {}},
+        "maps": {
+          "G": {"op": "group", "in": ["x"], "out": ["a", "b"], "children": ["S", "MA", "MB"]},
+          "S": {
+            "op": "bench_sampler",
+            "hardware": "BS1255-A/S",
+            "in": ["x"],
+            "out": ["p", "q"],
+            "params": {"fields": ["lambda", "power", "dx", "da"], "reflectance": 0.5}
+          },
+          "MA": {
+            "op": "bench_mirror",
+            "hardware": "BDM1-A/MA",
+            "in": ["p"],
+            "out": ["a"],
+            "params": {"fields": ["lambda", "power", "dx", "da"], "turn": ["@drive", "@bias"]}
+          },
+          "MB": {
+            "op": "bench_mirror",
+            "hardware": "BDM1-A/MB",
+            "in": ["q"],
+            "out": ["b"],
+            "params": {
+              "fields": ["lambda", "power", "dx", "da"],
+              "turn": [{"factor": "@drive", "gain": -1}, "@bias"]
+            }
+          }
+        },
+        "factors": {
+          "drive": {"role": "control", "unit": "urad", "value": 0, "range": [-4, 4], "source": "Assumed travel"},
+          "bias": {
+            "role": "noise",
+            "unit": "urad",
+            "value": 0,
+            "range": [-1, 1],
+            "source": "Assumed common drift"
+          }
+        }
+      }
+    ]
+  }
+}

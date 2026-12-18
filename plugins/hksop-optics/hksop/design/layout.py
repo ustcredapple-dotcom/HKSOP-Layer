@@ -1,0 +1,772 @@
+"""Planar placement and fiber fan-out. All distances are in millimetres.
+
+Geometry is checked against declared envelopes. Discrete searches can prove
+infeasibility over their specified domain, whereas sampling can only find a fit.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from html import escape
+from itertools import product
+from math import atan2, cos, degrees, dist, floor, isfinite, log10, radians, sin
+from numbers import Real
+
+from hksop.language import core
+
+EPS = 1e-7
+SCOPE = (
+    "2D beam paths and rectangular envelopes. Mounting, clear apertures and 3D fit require review."
+)
+
+
+def _fields(obj, required, optional=""):
+    if not isinstance(obj, dict):
+        raise ValueError("expected an object")
+    missing = set(required.split()) - obj.keys()
+    extra = obj.keys() - set((required + " " + optional).split())
+    if missing or extra:
+        raise ValueError(f"missing fields {missing}, unexpected fields {extra}")
+
+
+def _items(values, name, *, empty=True):
+    if not isinstance(values, (list, tuple)) or (not empty and not values):
+        raise ValueError(f"{name} requires " + ("an array" if empty else "a nonempty array"))
+    return values
+
+
+def _name(value):
+    if not isinstance(value, str) or not value.strip() or not value.isprintable():
+        raise ValueError("expected a printable nonempty name")
+    return value
+
+
+def _num(value, minimum=None):
+    if not isinstance(value, Real) or isinstance(value, bool):
+        raise ValueError("expected a finite number")
+    try:
+        x = float(value)
+    except OverflowError as exc:
+        raise ValueError("number out of range") from exc
+    if not isfinite(x) or (value != 0 and x == 0):
+        raise ValueError("number out of range")
+    if minimum is not None and x < minimum:
+        raise ValueError(f"value below {minimum}")
+    return x
+
+
+def _pair(value, positive=False):
+    if len(_items(value, "coordinate pair")) != 2:
+        raise ValueError("expected two coordinates or dimensions")
+    return [_num(x, EPS if positive else None) for x in value]
+
+
+def _budget(value):
+    if type(value) is not int or value < 1:
+        raise ValueError("budget must be a positive integer")
+    return value
+
+
+def _result(board, state, issues, visits=0, parts=(), routes=()):
+    return dict(
+        scope=SCOPE,
+        state=state,
+        dimensions=board,
+        units="mm",
+        parts=list(parts),
+        routes=list(routes),
+        outputs=[],
+        issues=issues,
+        evaluated=visits,
+        manufacturing_released=False,
+    )
+
+
+def _err(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def _hits(a, b, box, pad):
+    """Clip a finite segment to an axis-aligned box expanded by the beam radius."""
+    lo, hi = 0.0, 1.0
+    for x, y, c, size in zip(a, b, box["center_mm"], box["size_mm"]):
+        r = size / 2 + pad
+        if abs(y - x) <= EPS:
+            if abs(x - c) > r + EPS:
+                return False
+        else:
+            near, far = sorted(((c - r - x) / (y - x), (c + r - x) / (y - x)))
+            lo, hi = max(lo, near), min(hi, far)
+            if lo > hi + EPS:
+                return False
+    return True
+
+
+def _at(center, offset):
+    return [x + y for x, y in zip(center, offset)]
+
+
+def _nodes(rows):
+    table, fixed, choices = {}, {}, {}
+    angles = "in_angle_deg out_angle_deg turn_deg"
+    for row in _items(rows, "nodes", empty=False):
+        _fields(row, "id kind size_mm", "center_mm positions_mm ports " + angles)
+        key = _name(row["id"])
+        if "." in key or key in table:
+            raise ValueError("node IDs must be unique and contain no dot")
+        size = _pair(row["size_mm"], True)
+        node = dict(kind=_name(row["kind"]), size_mm=size, ports={})
+        for field in angles.split():
+            if field in row:
+                node[field] = _num(row[field]) % 360
+        ports = row.get("ports", {})
+        if not isinstance(ports, dict):
+            raise ValueError("ports must be an object")
+        for pin, port in ports.items():
+            if "." in _name(pin):
+                raise ValueError("port names must not contain dots")
+            _fields(port, "", "offset_mm angle_deg")
+            offset = _pair(port.get("offset_mm", [0, 0]))
+            if any(abs(x) > d / 2 + EPS for x, d in zip(offset, size)):
+                raise ValueError(f"port outside envelope: {key}.{pin}")
+            angle = _num(port["angle_deg"]) % 360 if "angle_deg" in port else None
+            node["ports"][pin] = offset, angle
+        if "center_mm" in row and "positions_mm" in row:
+            raise ValueError("choose center_mm or positions_mm")
+        if "center_mm" in row:
+            fixed[key] = _pair(row["center_mm"])
+        if "positions_mm" in row:
+            choices[key] = [
+                _pair(p) for p in _items(row["positions_mm"], "positions_mm", empty=False)
+            ]
+        table[key] = node
+    return table, fixed, choices
+
+
+def _endpoint(ref, table):
+    key, dot, pin = _name(ref).partition(".")
+    if key not in table or (dot and pin not in table[key]["ports"]):
+        raise ValueError("unknown node or port: " + ref)
+    offset, angle = table[key]["ports"][pin] if dot else ([0, 0], None)
+    return key, offset, angle
+
+
+def _options(row, key, plural, minimum=None):
+    if key in row and plural in row:
+        raise ValueError(f"choose {key} or {plural}")
+    if plural in row:
+        return [_num(x, minimum) for x in _items(row[plural], plural, empty=False)]
+    if key in row:
+        return [_num(row[key], minimum)]
+    return []
+
+
+def _edge(raw, table, index):
+    _fields(raw, "from to", "id angle_deg angles_deg length_mm lengths_mm min_mm max_mm radius_mm")
+    u, a, ao = _endpoint(raw["from"], table)
+    v, b, bi = _endpoint(raw["to"], table)
+    if u == v:
+        raise ValueError("self route: " + u)
+    angles = [a % 360 for a in _options(raw, "angle_deg", "angles_deg")]
+    for fixed in (ao, bi, table[u].get("out_angle_deg"), table[v].get("in_angle_deg")):
+        if fixed is not None:
+            if angles and not any(_err(t, fixed) <= EPS for t in angles):
+                raise ValueError(f"port angle mismatch: {u} → {v}")
+            angles = [fixed]
+    lengths = _options(raw, "length_mm", "lengths_mm", EPS)
+    lo = _num(raw.get("min_mm", 0), 0)
+    hi = _num(raw["max_mm"], 0) if "max_mm" in raw else float("inf")
+    if lo > hi or any(not lo <= length <= hi for length in lengths):
+        raise ValueError("invalid route length interval")
+    return dict(
+        u=u,
+        v=v,
+        a=a,
+        b=b,
+        angles=angles,
+        lengths=lengths,
+        lo=lo,
+        hi=hi,
+        start=raw["from"],
+        end=raw["to"],
+        radius=_num(raw.get("radius_mm", 0), 0),
+        id=_name(raw.get("id", f"R{index + 1}")),
+    )
+
+
+def _distance(rule, table):
+    _fields(rule, "from to distance_mm", "axis tol_mm")
+    if any(_name(rule[k]) not in table for k in ("from", "to")):
+        raise ValueError("unknown distance endpoint")
+    if rule.get("axis") not in (None, "x", "y"):
+        raise ValueError("expected a distance axis of x or y")
+    return dict(
+        rule, distance_mm=_num(rule["distance_mm"], 0), tol_mm=_num(rule.get("tol_mm", 0), 0)
+    )
+
+
+def _audit(board, gap, margin, table, placed, edges, distances):
+    """Return the first concrete counterexample. Run on partial and complete layouts."""
+    parts = []
+    for pid, center in placed.items():
+        size = table[pid]["size_mm"]
+        if any(
+            x < margin + w / 2 - EPS or x > span - margin - w / 2 + EPS
+            for x, w, span in zip(center, size, board)
+        ):
+            return f"outside board: {pid}", [], []
+        for other in parts:
+            if all(
+                abs(x - y) < (w + h) / 2 + gap - EPS
+                for x, y, w, h in zip(center, other["center_mm"], size, other["size_mm"])
+            ):
+                return f"envelope clash: {pid} / {other['id']}", [], []
+        parts.append(dict(id=pid, kind=table[pid]["kind"], center_mm=center, size_mm=size))
+    for rule in distances:
+        u, v = rule["from"], rule["to"]
+        if u not in placed or v not in placed:
+            continue
+        a, b = placed[u], placed[v]
+        axis = rule.get("axis")
+        d = dist(a, b) if axis is None else abs(a["xy".index(axis)] - b["xy".index(axis)])
+        if abs(d - rule["distance_mm"]) > rule["tol_mm"] + EPS:
+            return f"distance: {u} / {v}", [], []
+    incoming, outgoing, routes = {}, {}, []
+    for edge in edges:
+        u, v, rid = edge["u"], edge["v"], edge["id"]
+        if u not in placed or v not in placed:
+            continue
+        a, b = _at(placed[u], edge["a"]), _at(placed[v], edge["b"])
+        length = dist(a, b)
+        if (
+            length < EPS
+            or not edge["lo"] - EPS <= length <= edge["hi"] + EPS
+            or edge["lengths"]
+            and not any(abs(length - d) <= EPS for d in edge["lengths"])
+        ):
+            return f"route length: {rid}", [], []
+        angle = degrees(atan2(b[1] - a[1], b[0] - a[0])) % 360
+        if edge["angles"] and not any(_err(angle, k) <= EPS for k in edge["angles"]):
+            return f"route angle: {rid}", [], []
+        radius = edge["radius"]
+        if any(min(x, w - x) < radius - EPS for point in (a, b) for x, w in zip(point, board)):
+            return f"beam outside board: {rid}", [], []
+        for part in parts:
+            if part["id"] not in (u, v) and _hits(a, b, part, radius):
+                return f"beam obstruction: {rid} / {part['id']}", [], []
+        incoming.setdefault(v, []).append(angle)
+        outgoing.setdefault(u, []).append(angle)
+        routes.append(
+            {
+                "id": rid,
+                "from": edge["start"],
+                "to": edge["end"],
+                "points_mm": [a, b],
+                "angle_deg": angle,
+                "length_mm": length,
+                "radius_mm": radius,
+            }
+        )
+    for pid in sorted(incoming.keys() & outgoing.keys()):
+        turn = table[pid].get("turn_deg")
+        if turn is not None:
+            if any(_err(b - a, turn) > EPS for a in incoming[pid] for b in outgoing[pid]):
+                return "turn angle: " + pid, [], []
+    return None, parts, routes
+
+
+class _Limit(Exception):
+    """The next partial assignment would exceed the search budget."""
+
+
+def _positions(edge, placed, board, step, budget):
+    """Generate both forward and reverse placements lazily from an anchored port."""
+    u, v = edge["u"], edge["v"]
+    source, target, sign = edge["a"], edge["b"], 1
+    if u not in placed:
+        u, v, source, target, sign = v, u, target, source, -1
+    start = _at(placed[u], source)
+    angles = edge["angles"] or (0, 90, 180, 270)
+    far = min(edge["hi"], dist((0, 0), board))
+    low = edge["lo"]
+
+    def lengths():
+        if edge["lengths"]:
+            yield from edge["lengths"]
+            return
+        # Include both endpoints. Never allocate a list proportional to board/step.
+        for i in range(budget + 1):
+            length = low + i * step
+            if length >= far:
+                break
+            if length >= EPS:
+                yield length
+        if far >= max(low, EPS):
+            yield far
+
+    def points():
+        for length in lengths():
+            for angle in angles:
+                t = radians(angle)
+                yield [
+                    start[0] - target[0] + sign * length * cos(t),
+                    start[1] - target[1] + sign * length * sin(t),
+                ]
+
+    sampled = not edge["angles"] or (not edge["lengths"] and far > low)
+    return v, points(), sampled
+
+
+def layout(spec):
+    """Find one admissible placement or return fail/unknown with counterexamples."""
+    _fields(spec, "board_mm nodes edges", "gap_mm margin_mm step_mm budget distances")
+    board = _pair(spec["board_mm"], True)
+    if not isfinite(dist((0, 0), board)):
+        raise ValueError("board diagonal exceeds numeric range")
+    gap = _num(spec.get("gap_mm", 1), 0)
+    margin = _num(spec.get("margin_mm", 0), 0)
+    step = _num(spec.get("step_mm", 12.5), EPS)
+    budget = _budget(spec.get("budget", 4096))
+    table, placed, domains = _nodes(spec["nodes"])
+    edges = [_edge(e, table, i) for i, e in enumerate(_items(spec["edges"], "edges"))]
+    if len({edge["id"] for edge in edges}) != len(edges):
+        raise ValueError("duplicate route IDs")
+    distances = [_distance(d, table) for d in _items(spec.get("distances", []), "distances")]
+    # Every connected component must have an absolute origin or a finite domain.
+    reachable = set(placed) | set(domains)
+    while True:
+        new = {
+            v for e in edges if e["u"] in reachable or e["v"] in reachable for v in (e["u"], e["v"])
+        } - reachable
+        if not new:
+            break
+        reachable.update(new)
+    if len(reachable) != len(table):
+        raise ValueError("each component needs an anchor or a finite position domain")
+
+    tried, sampled, issues = 0, False, []
+
+    def visit():
+        nonlocal tried, sampled
+        if tried >= budget:
+            raise _Limit
+        tried += 1
+        error, parts, routes = _audit(board, gap, margin, table, placed, edges, distances)
+        if error:
+            if len(issues) < 8 and error not in issues:
+                issues.append(error)
+            return None
+        if len(placed) == len(table):
+            return _result(board, "pass", [], tried, parts, routes)
+
+        finite = [k for k in domains if k not in placed]
+        if finite:
+            key = min(finite, key=lambda k: len(domains[k]))
+            points = domains[key]
+        else:
+            links = (e for e in edges if (e["u"] in placed) != (e["v"] in placed))
+            edge = max(links, key=lambda e: int(bool(e["lengths"])) + int(bool(e["angles"])))
+            key, points, approximate = _positions(edge, placed, board, step, budget)
+            sampled |= approximate
+        for point in points:
+            placed[key] = point
+            found = visit()
+            del placed[key]
+            if found:
+                return found
+        return None
+
+    try:
+        found = visit()
+    except (_Limit, RecursionError):
+        return _result(board, "unknown", ["search budget or depth exceeded"] + issues, tried)
+    if found:
+        return found
+    reason = "sampled positions exhausted" if sampled else "finite placement domain exhausted"
+    return _result(board, "unknown" if sampled else "fail", [reason] + issues, tried)
+
+
+# Nominal compact modules. A caller may supply measured envelopes by kind or ID.
+_DEFAULT = {
+    "source": (24, 24),
+    "hwp": (20, 18),
+    "pbs": (30, 30),
+    "mirror": (22, 22),
+    "coupler": (28, 22),
+    "gate": (52, 26),
+    "dump": (16, 16),
+}
+_DIR = {"+x": [1, 0], "-x": [-1, 0], "+y": [0, 1], "-y": [0, -1]}
+
+
+@dataclass(frozen=True)
+class _Frame:
+    """Build the trunk along local y, with every output pointing along local +x."""
+
+    width: float
+    height: float
+    swap: bool
+    invert: bool
+
+    def board(self, x, y):
+        if self.invert:
+            x = self.width - x
+        return [y, x] if self.swap else [x, y]
+
+    def local(self, xy):
+        x, y = xy[::-1] if self.swap else xy
+        return [self.width - x if self.invert else x, y]
+
+    def dimensions(self, size):
+        return size[::-1] if self.swap else size
+
+
+def _fanout_inputs(n, board_mm, spacing_mm, direction, sizes, output_positions_mm):
+    """Validate the complete geometry before making any feasibility claims."""
+    if type(n) is not int or n < 1:
+        raise ValueError("n must be a positive integer")
+    board = _pair(board_mm, True)
+    spacing = _num(spacing_mm, EPS)
+    if not isfinite(dist((0, 0), board)):
+        raise ValueError("board diagonal exceeds numeric range")
+    if isinstance(direction, (list, tuple)):
+        unit = _pair(direction)
+        direction = next((k for k, d in _DIR.items() if d == unit), None)
+    if not isinstance(direction, str) or direction not in _DIR:
+        raise ValueError("direction must be a cardinal board axis")
+    swap = direction[1] == "y"
+    frame = _Frame(*(board[::-1] if swap else board), swap, direction[0] == "-")
+    positions = None
+    if output_positions_mm is not None:
+        if len(_items(output_positions_mm, "output_positions_mm")) != n:
+            raise ValueError("provide one center per output")
+        positions = [frame.local(_pair(p)) for p in output_positions_mm]
+
+    sizes = {} if sizes is None else sizes
+    if not isinstance(sizes, dict):
+        raise ValueError("sizes must map layout IDs or kinds to dimensions")
+    overrides = {}
+    for key, value in sizes.items():
+        if key not in _DEFAULT and key not in ("IN", "TURN"):
+            match = re.fullmatch(r"([FGDHP])([1-9][0-9]*)|M([1-9][0-9]*)[ab]", _name(key))
+            if not match or int(match[2] or match[3]) > n - int(match[1] in ("H", "P")):
+                raise ValueError("unknown size override: " + key)
+        overrides[key] = _pair(value, True)
+    return board, spacing, direction, frame, positions, overrides
+
+
+def fanout_layout(
+    n,
+    board_mm=(450, 350),
+    spacing_mm=100,
+    *,
+    steering=False,
+    independent=False,
+    budget=4096,
+    direction="+x",
+    sizes=None,
+    output_positions_mm=None,
+    gap_mm=3,
+    margin_mm=5,
+    radius_mm=1,
+):
+    """Search serial taps with optional local power gates and steering pairs.
+
+    spacing_mm constrains the distance between the final two coupler centers.
+    Input dimensions refer to a +x output before rotation into the board frame.
+    """
+    board, spacing, direction, frame, requested, sizes = _fanout_inputs(
+        n, board_mm, spacing_mm, direction, sizes, output_positions_mm
+    )
+    if type(independent) is not bool or (steering is not None and type(steering) is not bool):
+        raise ValueError("expected boolean independent and boolean or null steering")
+    budget = _budget(budget)
+    gap, margin, radius = _num(gap_mm, 0), _num(margin_mm, 0), _num(radius_mm, 0)
+    width, height = frame.width, frame.height
+
+    def size(key, kind):
+        return sizes.get(key, sizes.get(kind, _DEFAULT[kind]))
+
+    def half_width(key, kind):
+        return size(key, kind)[0] / 2
+
+    def half_height(key, kind):
+        return size(key, kind)[1] / 2
+
+    def emitter(i):
+        return (f"P{i}", "pbs") if i < n else ("TURN", "mirror")
+
+    if n * (4 if independent else 2) > 10000:
+        return _result(board, "unknown", ["fan-out exceeds planar search capacity"])
+    if n > 1:
+        if requested and abs(dist(*requested[-2:]) - spacing) > EPS:
+            return _result(board, "fail", ["requested final pair violates spacing_mm"])
+        minimum = sum(min(size(f"F{i}", "coupler")) / 2 for i in (n - 1, n)) + gap
+        if spacing < minimum - EPS:
+            return _result(board, "fail", ["final pair violates coupler clearance"])
+        if spacing > dist(board, [0, 0]) + EPS:
+            return _result(board, "fail", ["final spacing exceeds board diagonal"])
+        if requested is None and (n - 2) * gap + spacing > height + EPS:
+            return _result(board, "fail", ["insufficient transverse span for collinear ports"])
+
+    # Use individual pitch minima. Multiplying the largest by n could falsely
+    # reject a trunk with a single oversize plate.
+    first = margin + size("IN", "source")[1] + gap + half_height(*emitter(1))
+    if n > 1:
+        first += size("H1", "hwp")[1] + gap
+    pitches = [
+        half_height(*emitter(i - 1)) + size(f"H{i}", "hwp")[1] + half_height(*emitter(i)) + 2 * gap
+        for i in range(2, n)
+    ]
+    x0 = margin + max(
+        half_width("IN", "source"),
+        half_width("TURN", "mirror"),
+        max(
+            (max(half_width(f"H{i}", "hwp"), half_width(f"P{i}", "pbs")) for i in range(1, n)),
+            default=0,
+        ),
+    )
+    outx = width - margin - max(half_width(f"F{i}", "coupler") for i in range(1, n + 1))
+    required = (
+        first + sum(pitches) + (spacing if n > 1 else 0) + margin + half_height("TURN", "mirror")
+    )
+    if requested is None and required > height + EPS:
+        return _result(board, "fail", ["trunk and final spacing exceed transverse span"])
+
+    def trial(rows, ports, offset, sign, stagger):
+        nodes, edges = [], []
+
+        def add(key, kind, x, y):
+            nodes.append(
+                dict(
+                    id=key,
+                    kind=kind,
+                    center_mm=frame.board(x, y),
+                    size_mm=frame.dimensions(size(key, kind)),
+                )
+            )
+
+        def link(u, v):
+            edges.append({"from": u, "to": v, "radius_mm": radius})
+
+        add("IN", "source", x0, margin + half_height("IN", "source"))
+        last = "IN"
+        for i, (y, (fx, fy)) in enumerate(zip(rows, ports, strict=True), 1):
+            src, kind = emitter(i)
+            if i < n:
+                plate = f"H{i}"
+                add(plate, "hwp", x0, y - half_height(src, kind) - gap - half_height(plate, "hwp"))
+                link(last, plate)
+                last = plate
+            add(src, kind, x0, y)
+            link(last, src)
+            last = branch = src
+            x = x0 + max(half_width(src, kind), half_width("IN", "source"))
+            if independent:
+                gate, dump = f"G{i}", f"D{i}"
+                gx = x + gap + half_width(gate, "gate")
+                add(gate, "gate", gx, y)
+                add(
+                    dump,
+                    "dump",
+                    gx,
+                    y + sign * (half_height(gate, "gate") + gap + half_height(dump, "dump")),
+                )
+                link(branch, gate)
+                link(gate, dump)
+                branch, x = gate, gx + half_width(gate, "gate")
+            if offset:
+                a, b = f"M{i}a", f"M{i}b"
+                span = max(half_width(a, "mirror"), half_width(b, "mirror"))
+                mx = x + gap + span
+                if stagger and i % 2 == 0:
+                    mx += gap + 2 * span
+                if fx <= mx:
+                    return _result(board, "fail", [f"no forward run for {a} / {b}"])
+                add(a, "mirror", mx, y)
+                add(b, "mirror", mx, fy)
+                link(branch, a)
+                link(a, b)
+                branch = b
+            elif fx <= x:
+                return _result(board, "fail", [f"no forward run for F{i}"])
+            add(f"F{i}", "coupler", fx, fy)
+            link(branch, f"F{i}")
+        rules = [{"from": f"F{n - 1}", "to": f"F{n}", "distance_mm": spacing}] if n > 1 else []
+        return layout(
+            dict(
+                board_mm=board,
+                nodes=nodes,
+                edges=edges,
+                gap_mm=gap,
+                margin_mm=margin,
+                distances=rules,
+                budget=1,
+            )
+        )
+
+    offsets = [0] if steering is not True else []
+    if steering is not False:
+        dy = gap + max(
+            half_height(f"M{i}a", "mirror") + half_height(f"M{i}b", "mirror")
+            for i in range(1, n + 1)
+        )
+        offsets.extend([-dy, dy, -dy - 10, dy + 10])
+    steps = [pitches]
+    if not requested and pitches:
+        uniform = max(pitches)
+        for pitch in sorted({uniform, max(uniform, spacing), uniform + 10}):
+            candidate = [pitch] * len(pitches)
+            if candidate not in steps:
+                steps.insert(0, candidate)
+
+    tries, problems = 0, []
+    signs = (-1, 1) if independent else (-1,)
+    for delta, sequence, sign, stagger in product(offsets, steps, signs, (False, True)):
+        if stagger and (not delta or n == 1):
+            continue
+        if tries >= budget:
+            return _result(board, "unknown", ["fan-out search budget exceeded"] + problems, tries)
+        tries += 1
+        if requested:
+            ports = requested
+            rows = [y - delta for x, y in ports]
+        else:
+            rows = [max(first, margin + half_height("F1", "coupler") - delta)]
+            for step in sequence:
+                rows.append(rows[-1] + step)
+            if n > 1:
+                rows.append(rows[-1] + spacing)
+            ports = [[outx, y + delta] for y in rows]
+        if rows[0] < first - EPS or any(b <= a for a, b in zip(rows, rows[1:])):
+            reason = "outputs require different trunk origin, ordering or routing"
+        else:
+            result = trial(rows, ports, delta, sign, stagger)
+            if result["state"] == "pass":
+                checks = ["Verify mounted dimensions and clear apertures."]
+                if independent:
+                    checks.append(
+                        "Each gate contains a HWP and PBS. Internal clearance needs review."
+                    )
+                outputs = [
+                    dict(id=f"F{i}", center_mm=frame.board(*p), direction=_DIR[direction][:])
+                    for i, p in enumerate(ports, 1)
+                ]
+                result.update(
+                    evaluated=tries,
+                    steering=bool(delta),
+                    independent=independent,
+                    staggered_steering=stagger,
+                    outputs=outputs,
+                    spacing_mm=dist(*ports[-2:]) if n > 1 else None,
+                    review=checks,
+                )
+                return result
+            reason = result["issues"][-1]
+        if reason not in problems and len(problems) < 8:
+            problems.append(reason)
+    return _result(board, "unknown", ["no fit in tested trunk patterns"] + problems, tries)
+
+
+def svg(result):
+    """Render a self-contained board drawing, including JSON-round-tripped views."""
+    if not isinstance(result, dict) or not {"dimensions", "state", "scope"} <= result.keys():
+        raise ValueError("expected a layout result")
+    # Design.view returns JSON-safe rational literals. Normalize them before formatting.
+    drawing = core.loads(core.dumps(result))
+    width, height = _pair(drawing["dimensions"], True)
+    if drawing["state"] not in ("pass", "fail", "unknown"):
+        raise ValueError("unexpected layout state")
+    state = drawing["state"]
+    detail = escape(_name(drawing["scope"]))
+    font = min(width / 60, max(width, height) / 72)
+    pad = 5 * font
+    span, total = width + 2 * pad, height + 2 * pad
+    colors = {
+        "hwp": "#fce3a5",
+        "pbs": "#b8dff3",
+        "mirror": "#bde8dd",
+        "coupler": "#b6ddfa",
+        "source": "#ffd5bc",
+        "gate": "#e2d8ff",
+        "dump": "#f9c5d2",
+    }
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{total / span * 1120:.2f}" '
+        f'viewBox="{-pad:g} {-pad:g} {span:g} {total:g}" role="img">',
+        f"<title>HKSOP · {width:g} × {height:g} mm · {state}</title><desc>{detail}</desc>",
+        '<rect x="-50%" y="-50%" width="200%" height="200%" fill="#f7fafc"/>',
+        f'<g font-family="system-ui,sans-serif" fill="#16344a" font-size="{font:g}">',
+        f'<text y="{-2 * font:g}" font-size="{1.35 * font:g}" font-weight="700">'
+        f"HKSOP  /  {width:g} × {height:g} mm  ·  {state}</text>",
+        f'<rect width="{width:g}" height="{height:g}" fill="white" stroke="#32566b" '
+        f'stroke-width="{font / 7:g}"/>',
+    ]
+    if drawing.get("spacing_mm") is not None:
+        spacing = _num(drawing["spacing_mm"], 0)
+        out.append(
+            f'<text x="{width:g}" y="{-2 * font:g}" text-anchor="end">'
+            f"Final pair  {spacing:g} mm</text>"
+        )
+
+    # Display a measurement scale without suggesting a manufactured hole grid.
+    rough = max(width, height) / 8
+    decade = 10 ** floor(log10(rough))
+    tick = next(m * decade for m in (1, 2, 5, 10) if m * decade >= rough)
+    out.append(f'<g font-size="{font * 0.8:g}" fill="#466579">')
+    for i in range(1, int(width / tick)):
+        x = i * tick
+        out.append(
+            f'<path d="M{x:g} 0 V{height:g}" stroke="#e1ebef" stroke-width="{font / 12:g}"/>'
+            f'<text x="{x:g}" y="{height + 1.3 * font:g}" text-anchor="middle">{x:g}</text>'
+        )
+    for i in range(1, int(height / tick)):
+        y = height - i * tick
+        out.append(
+            f'<path d="M0 {y:g} H{width:g}" stroke="#e1ebef" stroke-width="{font / 12:g}"/>'
+            f'<text x="{-font * 0.6:g}" y="{y + font * 0.3:g}" text-anchor="end">{i * tick:g}</text>'
+        )
+    out.append("</g>")
+
+    parts = _items(drawing.get("parts", []), "parts")
+    dumps = {p["id"] for p in parts if p["kind"] == "dump"}
+    for route in _items(drawing.get("routes", []), "routes"):
+        (x0, y0), (x1, y1) = map(_pair, route["points_mm"])
+        x, y = x0 / 2 + x1 / 2, height - y0 / 2 - y1 / 2
+        angle = _num(route["angle_deg"])
+        length = _num(route["length_mm"], 0)
+        source, target = _name(route["from"]), _name(route["to"])
+        color = "#b84629" if target.partition(".")[0] in dumps else "#007776"
+        out.extend(
+            [
+                f'<g stroke="{color}" fill="{color}" stroke-width="{font / 5:g}">',
+                f"<title>{escape(source)} → {escape(target)} · {length:.4g} mm / {angle:.3f}°</title>",
+                f'<path d="M{x0:g} {height - y0:g} L{x1:g} {height - y1:g}"/>',
+                f'<path transform="translate({x:g} {y:g}) rotate({-angle:g}) scale({font / 7:g})" '
+                'stroke="none" d="M3 0 L-2 -2 L-2 2 Z"/></g>',
+            ]
+        )
+    for part in parts:
+        x, y = _pair(part["center_mm"])
+        w, h = _pair(part["size_mm"], True)
+        name, kind = escape(_name(part["id"])), _name(part["kind"])
+        fill = colors.get(kind, "#e5edf4")
+        label = min(font, h * 0.55, w / (0.8 * len(part["id"])))
+        out.extend(
+            [
+                f"<g><title>{name} · {escape(kind)} · ({x:g}, {y:g}) mm · {w:g} × {h:g} mm</title>",
+                f'<rect x="{x - w / 2:g}" y="{height - y - h / 2:g}" width="{w:g}" height="{h:g}" '
+                f'rx="{label / 3:g}" fill="{fill}" stroke="#244764" stroke-width="{font / 10:g}"/>',
+                f'<text x="{x:g}" y="{height - y + 0.34 * label:g}" font-size="{label:g}" '
+                f'text-anchor="middle" font-weight="650">{name}</text></g>',
+            ]
+        )
+    if drawing.get("issues"):
+        note = escape(_name(drawing["issues"][0]))
+        out.append(f'<text x="{width / 2:g}" y="{height / 2:g}" text-anchor="middle">{note}</text>')
+    out.append(
+        f'<text x="0" y="{height + 3.4 * font:g}">XY · lower left origin · nominal envelopes · '
+        "review only</text></g></svg>"
+    )
+    return "\n".join(out)

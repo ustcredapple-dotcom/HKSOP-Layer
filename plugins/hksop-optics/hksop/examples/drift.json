@@ -1,0 +1,34 @@
+{
+  "document": {
+    "format": "HKSOP/0.7",
+    "mode": "candidate",
+    "id": "couplingTolerance",
+    "root": "arm",
+    "vectors": {"I": {"v": {"dx": 0, "da": 0}}, "reflected": {}, "head": {}},
+    "factors": {
+      "drift": {
+        "role": "noise",
+        "unit": "urad",
+        "range": [-5, 5],
+        "value": 0,
+        "source": "M1 illustrative mechanical drift"
+      }
+    },
+    "maps": {
+      "arm": {"op": "group", "in": ["I"], "out": ["head"], "children": ["M1", "D"]},
+      "M1": {
+        "op": "bench_mirror",
+        "in": ["I"],
+        "out": ["reflected"],
+        "params": {"fields": ["dx", "da"], "turn": ["@drift"]}
+      },
+      "D": {
+        "op": "bench_space",
+        "in": ["reflected"],
+        "out": ["head"],
+        "params": {"fields": ["dx", "da"], "length": 230}
+      }
+    },
+    "constraints": [{"use": "accept", "lhs": "head.dx", "cmp": "==", "rhs": 0, "tol": 0.5}]
+  }
+}

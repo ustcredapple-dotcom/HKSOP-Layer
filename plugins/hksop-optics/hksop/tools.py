@@ -1,0 +1,362 @@
+"""Public application boundary. One operation registry for MCP, Python and CLI."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from fractions import Fraction
+from importlib.resources import files
+
+from hksop.design.document import Design
+from hksop.design.layout import layout
+from hksop.design.search import search
+from hksop.design.synthesis import propose
+from hksop.engine.analysis import diagnose, solve_checked
+from hksop.engine.pipeline import compile_case
+from hksop.engine.point import evaluate
+from hksop.language import core
+from hksop.library import catalog, models
+
+
+# Every port is declared once. The same contract is checked for non-MCP callers.
+@dataclass(frozen=True, slots=True)
+class Tool:
+    about: str
+    required: str
+    optional: str
+    handler: Callable[[dict], dict]
+
+    def schema(self) -> dict:
+        required = self.required.split()
+        names = required + self.optional.split()
+        return {
+            "type": "object",
+            "properties": {k: PARAMS[k] for k in names},
+            "required": required,
+            "additionalProperties": False,
+        }
+
+    def call(self, request: dict) -> dict:
+        core.keys(request, self.required, self.optional)
+        for key, value in request.items():
+            spec = PARAMS[key]
+            if value is None and "null" in spec["type"]:
+                continue
+            expected = spec["type"] if isinstance(spec["type"], str) else spec["type"][0]
+            core.check(type(value) in TYPES[expected], f"{key} must be {expected}")
+            if "enum" in spec:
+                core.check(value in spec["enum"], f"unsupported {key}")
+            if "items" in spec:
+                core.check(
+                    all(type(v) in TYPES[spec["items"]["type"]] for v in value),
+                    f"invalid item in {key}",
+                )
+        return self.handler(request)
+
+
+TYPES = {
+    "object": (dict,),
+    "number": (int, Fraction),
+    "integer": (int,),
+    "array": (list,),
+    "string": (str,),
+}
+
+
+def field(kind, description, **kw):
+    return dict(type=kind, description=description, **kw)
+
+
+def array(kind, description):
+    return field("array", description, items={"type": kind})
+
+
+PARAMS = {
+    "document": field("object", "HKSOP/0.7 graph. See example for a complete request."),
+    "requirements": field(
+        "object", "Engineering constraints such as board_mm, spacing_mm and independent_power."
+    ),
+    "models": array(
+        "string", "Model IDs. Default bench@1. Also ray1@2, polarization@2 and gaussian@1."
+    ),
+    "catalogs": array("object", "Explicit HKSOP-Components/1 bindings from bind."),
+    "standards": array("object", "HKSOP-Standard/1 policies added to C."),
+    "targets": array("string", "Diagnostic rows, e.g. A.power. All constraints remain in force."),
+    "rules": field(
+        "object", "Map unresolved operation names to lists of replacement HKSOP/0.7 documents."
+    ),
+    "budget": field("integer", "Maximum search work."),
+    "design": field("object", "HKSOP-Design/1 revision, including checksum."),
+    "map_id": field("string", "Mapping to replace."),
+    "subdocument": field("object", "Complete replacement graph with the same ordered boundary."),
+    "bindings": field("object", "Explicit shared-factor or internal channel IDs."),
+    "ids": array("string", "Sibling mapping IDs."),
+    "values": field("object", "New design, installation or control settings, keyed by factor ID."),
+    "expected_rev": field("string", "Reject edits to an unexpected revision."),
+    "rev": field("string", "Revision to restore from this design's history."),
+    "name": field("string", "New map name or example identifier."),
+    "kind": field("string", "Catalog kind, e.g. mirror, mount, lens, hwp, pbs, coupler or aom."),
+    "field": field("string", "Vector component, e.g. da, power, s1, freqShift."),
+    "sku": field("string", "Exact catalog model."),
+    "wavelength_nm": field(
+        ["number", "null"], "Optical wavelength in nm. Null for a mechanical mount."
+    ),
+    "filters": field("object", "Exact catalog values or min_ and max_ bounds."),
+    "maps": array("string", "Mappings sharing the same physical component."),
+    "instance": field("string", "Unique hardware instance ID."),
+    "axis": field("string", "Name of the mount control factor."),
+    "turns": field("number", "Nominal turns of the mount screw."),
+    "limit_urad": field("number", "Local mechanical half travel in µrad."),
+    "board_mm": array("number", "Positive [width,height] in mm."),
+    "nodes": array("object", "Part IDs, sizes and placement constraints."),
+    "edges": array("object", "Directed routes with endpoint, direction and length limits."),
+    "distances": array("object", "Pairwise separation requirements."),
+    **{
+        k + "_mm": field("number", s + " in mm.")
+        for k, s in [
+            ("step", "Sampling interval"),
+            ("margin", "Board edge margin"),
+            ("gap", "Mechanical gap"),
+        ]
+    },
+}
+
+# Operation effects are distinct from the numeric laws that implement them.
+_EFFECTS = {
+    "space": ("dx dh qRe", ""),
+    "lens": ("da db qRe qIm", "lens"),
+    "mirror": ("dx dh da db", "mirror"),
+    "pbs": ("power s1 s2 s3", "pbs"),
+    "qwp": ("s1 s2 s3", "qwp"),
+    "hwp": ("s1 s2 s3", "hwp"),
+    "dual": ("s1 s2 s3", "hwp qwp"),
+    "aom": ("power freqShift s1 s2 s3", "aom"),
+    "isolator": ("power s1 s2 s3", "isolator"),
+    "coupler": ("power s1 s2 s3", "coupler"),
+    "sampler": ("power s1 s2 s3", "sampler"),
+    "split": ("dx da", ""),
+    "q_space": ("qRe", ""),
+    "identity": ("", ""),
+}
+
+
+def _query(r):
+    result = []
+    nm = r.get("wavelength_nm")
+    for model in models.MODELS.values():
+        for op in model.OPS:
+            key = op.removeprefix("bench_")
+            effects, kinds = _EFFECTS[key]
+            if op == "hwp":
+                effects = "phi"
+            changes = [k for k in effects.split() if k in model.UNITS]
+            if "field" in r and r["field"] not in changes:
+                continue
+            result.append(
+                dict(
+                    operation=op,
+                    model=model.ID,
+                    changes=changes,
+                    kinds=kinds.split(),
+                    candidates={k: catalog.select(k, nm) for k in kinds.split()}
+                    if nm is not None
+                    else {},
+                )
+            )
+    return {"operations": result}
+
+
+def _parts(r):
+    args = {k: v for k, v in r.items() if k != "filters"}
+    filters = r.get("filters", {})
+    core.check(not filters.keys() & {"kind", "sku", "wavelength_nm"}, "reserved filter")
+    if "sku" in r:
+        return catalog.check_part(**args, **filters)
+    index = catalog.catalog()
+    rows = [index[k] for k in catalog.select(**args, **filters)]
+    return {"candidates": rows, "matched": len(rows), "scope": "catalog only"}
+
+
+def _bind(r):
+    args = dict(r)
+    kind = args.pop("kind")
+    if kind == "lens":
+        core.keys(args, "sku maps wavelength_nm", "instance")
+        return catalog.native_lens(**args)
+    core.check(
+        kind == "mount" and args.pop("wavelength_nm", None) is None,
+        "use lens or mount with null wavelength",
+    )
+    return catalog.native_mount(**args)
+
+
+def _compile(r):
+    return compile_case(
+        r["document"], r.get("models", ["bench@1"]), r.get("catalogs", []), r.get("standards", [])
+    )
+
+
+def _edit(action):
+    def edit(r):
+        design = Design.from_dict(r["design"])
+        getattr(design, action)(**{k: v for k, v in r.items() if k != "design"})
+        return design.as_dict()
+
+    return edit
+
+
+def _search(r):
+    return search({k: v for k, v in r.items() if k != "budget"}, budget=r.get("budget", 128))
+
+
+def _example(r):
+    name = r["name"]
+    actions = {"fiber": "propose", "steering": "search", "drift": "diagnose"}
+    core.check(name in actions, "choose fiber, steering or drift")
+    request = core.loads(
+        files("hksop").joinpath("examples", name + ".json").read_text(encoding="utf-8")
+    )
+    return {"action": actions[name], "request": request}
+
+
+ENV = "models catalogs standards"
+TOOLS = {
+    "example": Tool(
+        "Get an executable input by name: fiber, steering or drift.", "name", "", _example
+    ),
+    "query": Tool(
+        "Find optical operations by output component and wavelength.",
+        "",
+        "field wavelength_nm",
+        _query,
+    ),
+    "select": Tool(
+        "Find sourced LBTEK candidates. Candidates require physical verification.",
+        "kind wavelength_nm",
+        "filters",
+        _parts,
+    ),
+    "check_part": Tool(
+        "Verify supplied SKU constraints and expose unverified proxies.",
+        "sku kind wavelength_nm",
+        "filters",
+        _parts,
+    ),
+    "bind": Tool(
+        "Bind one lens or mount to one or more optical mappings.",
+        "kind sku maps",
+        "wavelength_nm instance axis turns limit_urad",
+        _bind,
+    ),
+    "validate": Tool(
+        "Check graph topology, dimensions and constraints without requiring a realized topology.",
+        "document",
+        "",
+        lambda r: {"order": core.validate(r["document"]), "scope": "syntax"},
+    ),
+    "compile": Tool(
+        "Bind components, operators and standards into an explicit expression graph.",
+        "document",
+        ENV,
+        _compile,
+    ),
+    "trace": Tool(
+        "Evaluate an optical graph at its current working point.",
+        "document",
+        ENV,
+        lambda r: evaluate(_compile(r)),
+    ),
+    "solve": Tool(
+        "Solve joint affine targets exactly including angular periods. Check current locked ranges.",
+        "document",
+        ENV,
+        lambda r: solve_checked(_compile(r)),
+    ),
+    "diagnose": Tool(
+        "Analyze degrees of freedom, attainable ranges, tolerance contributors and counterexamples.",
+        "document",
+        ENV + " targets",
+        lambda r: diagnose(_compile(r), r.get("targets")),
+    ),
+    "create": Tool(
+        "Start a revisioned design, including unresolved maps.",
+        "document",
+        "requirements",
+        lambda r: Design(r["document"], r.get("requirements")).as_dict(),
+    ),
+    "replace": Tool(
+        "Substitute a subgraph and invalidate stale results.",
+        "design map_id subdocument",
+        "bindings expected_rev",
+        _edit("replace"),
+    ),
+    "merge": Tool(
+        "Group sibling mappings under a named boundary.",
+        "design ids name",
+        "expected_rev",
+        _edit("merge"),
+    ),
+    "set_factors": Tool(
+        "Apply a candidate setting without changing any factor range.",
+        "design values",
+        "expected_rev",
+        _edit("set_factors"),
+    ),
+    "rollback": Tool(
+        "Restore a prior source revision and discard derived state.",
+        "design rev",
+        "expected_rev",
+        _edit("rollback"),
+    ),
+    "layout": Tool(
+        "Place and check a 2D arrangement including beam corridors.",
+        "board_mm nodes edges",
+        "gap_mm margin_mm step_mm budget distances",
+        layout,
+    ),
+    "propose": Tool(
+        "Synthesize 2–32 passive fiber outputs. Check local independence, candidate parts, board and power balance.",
+        "document requirements",
+        "",
+        propose,
+    ),
+    "search": Tool(
+        "Recursively substitute agent-supplied mappings. Return tried alternatives and a verified witness if found.",
+        "document rules",
+        ENV + " requirements targets budget",
+        _search,
+    ),
+}
+
+
+def run(action: str, request: dict) -> dict:
+    """Execute the same input as the CLI. Malformed data fails, missing proofs return unknown."""
+    if action not in TOOLS:
+        raise ValueError(f"unknown operation {action!r}")
+    try:
+        return TOOLS[action].call(core.loads(core.dumps(request)))
+    except core.Unknown as exc:
+        return {"state": "unknown", "reason": str(exc), "manufacturing_released": False}
+    except (
+        KeyError,
+        TypeError,
+        IndexError,
+        AttributeError,
+        ArithmeticError,
+        RecursionError,
+    ) as exc:
+        raise ValueError(f"{action}: invalid input ({exc})") from exc
+
+
+def encode(value) -> str:
+    """Exact JSON is the transport contract, including non-terminating fractions."""
+    return core.dumps(value)
+
+
+def decode(text):
+    return core.loads(text)
+
+
+def describe() -> list[dict]:
+    return [
+        dict(name=name, description=tool.about, inputSchema=tool.schema())
+        for name, tool in TOOLS.items()
+    ]
