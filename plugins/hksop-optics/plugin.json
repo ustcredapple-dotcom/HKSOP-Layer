@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "hksop-optics",
-  "version": "1.3.0",
-  "description": "Design and verify optical systems from input vectors, output requirements and constraints. Includes HKSOP Language, LBTEK selection, graph search and engineering checks.",
+  "version": "1.4.0",
+  "description": "Design and verify optical systems from input vectors, output requirements and constraints. Draw logic, project HKSOP kits onto a breadboard, then assemble and verify STEP geometry.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "HKSOP-Layer",
-        "shortDescription": "Synthesize, analyze and verify optical designs",
+        "shortDescription": "Optical logic, mounted layouts and 3D checks",
         "defaultPrompt": ["Design an optical system from my input, outputs and constraints."]
       }
     }

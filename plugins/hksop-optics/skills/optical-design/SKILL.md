@@ -1,6 +1,6 @@
 ---
 name: optical-design
-description: Design, diagnose and verify optical systems from inputs, output requirements and constraints using HKSOP. Use for beam splitting, steering, wave plates, polarization, Gaussian beams, coupling, LBTEK selection, optical tolerances and bench layout.
+description: Design, diagnose and verify optical systems from inputs, output requirements and constraints using HKSOP. Use for beam splitting, steering, wave plates, polarization, Gaussian beams, coupling, LBTEK selection, optical tolerances bench layout, physical top views and STEP assembly verification.
 ---
 
 # HKSOP optical design
@@ -35,11 +35,23 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 - Pass the source document and chosen models to `compile`, `trace`, `solve` or `diagnose`. Trace evaluates one setting. Solve returns a common nominal setting for supported affine graphs. Write a proposed witness into control values and retest locked acceptance. Diagnose separates exact bounds from local derivatives. A full local rank alone does not prove controllability over a finite range.
 - For RF control, use [tuning](references/tuning.md). Call `tune` on the complete optical graph. Read `mapping.fields` for the existing components, then check `joint`, `hold` and every stage. Never assume two visits to one device give independent controls. Never infer a sweep from a catalog carrier frequency.
 
+## Deliver an optical design in order
+
+Use the [realization contract](../../hksop/standards/realization.md) for every physical design. Carry one graph forward. Present the stages in order even if one call returns them all. When a user requests only an intermediate stage, stop there.
+
+1. **Logic first.** Show the actual topology with `schematic` or the proposal's `logic.svg`. Resolve unknowns, choose settings and give every physical gap a propagation map. Check the working point against the requested outputs.
+2. **Mounted plan.** Use `components` to bind each physical station to a reviewed kit with matching interfaces. Set the board pattern and world-space input and output planes. Run `realize` through `plan` for a layout review, or let it continue to assembly. Present `02-board.svg` projected from the registered STEP models. Label `layout` and proposal `board.svg` as conceptual envelopes. They cannot satisfy this step.
+3. **Assembly and verification.** Run `realize` through `assembly` and give the user the ordered `index.html`, offline viewer, STEP and check report. Confirm the revision, port residuals, hole matches, exemptions and all reported intersections. Include any adjustment hardware in the actual kit pose. With no registered pose or supported ray law, report the gap and keep the last valid stage. Do not flatten pitch, hide interference or substitute a drawing for a model.
+
+After edits rerun from the same updated input. Stop on `fail` or `unknown`, explain the first blocking fact and keep the completed evidence. Preserve host-local artifact privacy. Do not publish kit geometry.
+
 ## Use results without copying graphs
 
 MCP returns `result_id` with a result or summary. A top-level object argument may refer to the current session. For example, use `{"document":{"$result":"ID","pointer":"/design/document"}}` in `trace` after a proposal. For a search use `/selected/document`. For an example use `/request/document`. Paths are relative to the actual result. Pass model IDs and bindings again when needed.
 
-Call `read_result` with the ID and a JSON Pointer such as `/design/views/parts/payload`. Follow `next_offset` with `offset` for pages. Use `artifact` with the proposal ID and `name` equal to `board.svg` or `bom.csv`. These calls return text. Save requested deliverables through the host's authorized file tools. IDs expire when the session ends or its cache evicts entries.
+Call `read_result` with the ID and a JSON Pointer such as `/design/views/parts/payload`. Follow `next_offset` with `offset` for pages. Use `artifact` with the proposal ID and `name` equal to `logic.svg`, `board.svg` or `bom.csv`. These calls return text. Save requested deliverables through the host's authorized file tools. IDs expire when the session ends or its cache evicts entries.
+
+For `realize`, read `bundle_id` and `files` directly from the response. Call `read_artifact` with that ID, an exact filename and a byte offset. Decode each base64 chunk, follow `next_offset` and verify the file hash. For a large STEP use the local CLI with a new output directory when available.
 
 ## Report evidence
 

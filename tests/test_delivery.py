@@ -37,7 +37,7 @@ class DeliveryTests(unittest.TestCase):
         original = deepcopy(self.result)
         files = render("propose", self.request, self.result)
         self.assertEqual(self.result, original)
-        self.assertEqual(set(files), BASE | {"board.svg", "bom.csv"})
+        self.assertEqual(set(files), BASE | {"logic.svg", "board.svg", "bom.csv"})
         self.assertTrue(ElementTree.fromstring(files["board.svg"]).tag.endswith("svg"))
         rows = list(csv.DictReader(StringIO(files["bom.csv"].decode("utf-8-sig"))))
         self.assertIn("PBS24-399", {r["sku"] for r in rows})

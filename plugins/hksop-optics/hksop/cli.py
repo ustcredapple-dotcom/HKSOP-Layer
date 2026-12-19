@@ -2,10 +2,12 @@
 
 import argparse
 import sys
+from importlib.resources import files
 from pathlib import Path
 
 from hksop import __version__, services
 from hksop.delivery import issue, verify
+from hksop.realization import pipeline, session
 from hksop.storage import library
 from hksop.tools import EXAMPLES, TOOLS, decode, describe, encode, run
 
@@ -16,6 +18,12 @@ def main(argv=None) -> int:
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("mcp", help="Serve MCP over stdin and stdout")
     actions.add_parser("tools", help="Print application tool schemas")
+    physical = actions.add_parser("realize", help=session.describe()[0]["description"])
+    source = physical.add_mutually_exclusive_group()
+    source.add_argument("input", nargs="?", help="Request JSON, defaults to stdin")
+    source.add_argument("--example", choices=("relay",))
+    physical.add_argument("--through", choices=pipeline.STAGES)
+    physical.add_argument("--bundle", type=Path, required=True, help="New evidence directory")
     check = actions.add_parser("verify", help="Recompute and compare a review bundle")
     check.add_argument("folder", type=Path)
     for name in ("audit-library", "attach-library"):
@@ -43,7 +51,20 @@ def main(argv=None) -> int:
             serve()
             return 0
         if args.action == "tools":
-            result = describe() + services.describe()
+            result = describe() + services.describe() + session.describe()[:1]
+        elif args.action == "realize":
+            if args.example:
+                raw = files("hksop.realization").joinpath(args.example + ".json").read_bytes()
+            else:
+                raw = (
+                    Path(args.input).read_bytes()
+                    if args.input not in (None, "-")
+                    else sys.stdin.buffer.read()
+                )
+            request = decode(raw)
+            if args.through:
+                request["through"] = args.through
+            result = pipeline.build(request, args.bundle)
         elif args.action in ("audit-library", "attach-library"):
             result = (library.audit if args.action == "audit-library" else library.attach)(
                 args.folder
@@ -74,7 +95,7 @@ def main(argv=None) -> int:
             if args.bundle:
                 result = issue(args.bundle, args.action, request, result)
         sys.stdout.buffer.write((encode(result) + "\n").encode())
-        return 0
+        return int(args.action == "realize" and result["state"] != "pass")
     except (OSError, ValueError, RecursionError, TypeError, KeyError) as exc:
         print(encode({"state": "invalid", "reason": str(exc)}), file=sys.stderr)
         return 2

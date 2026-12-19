@@ -22,7 +22,7 @@ Give an agent the input beam, target outputs and constraints. It proposes optica
 
 ## Install
 
-Python 3.11+ is required. The plugin runs locally over standard input and output with no third-party runtime dependencies. The host supplies the AI model.
+Python 3.11+ and an AI host run the local stdio plugin. Logic, selection and solving use the standard library. For STEP projection and assembly, install the optional CAD extra in the interpreter used by the host.
 
 **Codex** · Add the marketplace and install its single plugin. Make sure `python3` on the host's PATH is version 3.11 or later.
 
@@ -67,7 +67,26 @@ hksop propose --example fiber --bundle review
 hksop verify review
 ```
 
-Read `result.json` for the calculation, `board.svg` for the planar layout and `bom.csv` for candidate parts. The input and manifest travel with them. Verification checks hashes and re-executes the request.
+Open `logic.svg` for the optical graph. The proposal also includes the conceptual envelope `board.svg`, a candidate BOM, the input, calculation and replay manifest.
+
+## From optical logic to a verified assembly
+
+| Stage | Evidence |
+| --- | --- |
+| **01 · Optical logic** | A graph of the actual maps, ports and shared visits, with a working-point trace |
+| **02 · Mounted plan** | A true top projection of attached kit STEP models on the specified breadboard, including grid, optical axes and propagation paths |
+| **03 · 3D verification** | A named STEP assembly, offline 3D viewer and readback checks for solids, interference and obstructed beams |
+
+Run the example from the repository root in the activated environment. The first command works without any CAD data.
+
+```sh
+hksop realize --example relay --through logic --bundle schematic
+python -m pip install '.[cad]'
+hksop attach-library /absolute/path/to/HKSOP-Library
+hksop realize --example relay --bundle assembly
+```
+
+Open `assembly/index.html` for the ordered review. The [lens-pair fixture](plugins/hksop-optics/hksop/realization/relay.json) uses a specific revision of the `new-lens-filter` kit from a separately attached library. Missing evidence yields `unknown`. A violated check yields `fail`. Completed artifacts and reasons survive either outcome. See the [input contract and verification scope](plugins/hksop-optics/hksop/standards/realization.md). The lens pair is a verification case. A detected overlap in the retainer is reported even when both optical axes are perfectly aligned.
 
 | Executable problem | What to inspect | Expected evidence |
 | --- | --- | --- |
@@ -93,9 +112,10 @@ Run `hksop tune --example double_pass` to inspect `O.power` and `O.freqShift` un
 | Compare topologies and arrange components | `search` · `propose` · `layout` |
 | Compute a working point, solve targets and diagnose errors | `compile` · `trace` · `solve` · `diagnose` |
 | Infer RF tunability, verify joint ranges and recover stage settings | [`tune`](plugins/hksop-optics/skills/optical-design/references/tuning.md) |
+| Draw the graph, realize the design and read files | `schematic` · `realize` · `read_artifact` |
 | Inspect a large result or retrieve a drawing and parts list | `read_result` · `artifact` |
 
-Use `hksop tools` for the 19 reproducible operations and six local services. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
+Run `hksop tools` for CLI schemas. MCP provides session-local result and file retrieval. It accepts JSON only and opens no network port. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for references and pagination.
 
 ### How does an agent try a new topology?
 
@@ -135,8 +155,9 @@ Replace `./candidate` with your library directory or set `HKSOP_LIBRARY` to the 
 | Reconstruct assemblies and check travel | [Assembly and illustrated guides](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | Specify dimensions, tolerances, threads and markings | [Engineering drawings](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
 | Prepare and review manufacturing files | [Manufacturing package](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
+| Assemble and check mounted kits | [Realization](plugins/hksop-optics/hksop/standards/realization.md) |
 
-The same five guides are available through MCP `resources/list`. The plugin finds existing assets, checks hashes and screens mechanical options. CAD authoring, solid interference checks, drawing production and manufacturing sign-off remain separate engineering tasks.
+The six guides are also MCP resources. Assembly verification is static. Drawing production, dynamic qualification and manufacturing sign-off remain separate.
 
 ## Architecture
 
@@ -148,16 +169,19 @@ Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugi
 | [`library`](plugins/hksop-optics/hksop/library) | Physical models and part specifications | `language` |
 | [`engine`](plugins/hksop-optics/hksop/engine) | Propagation, constraint solving and error analysis | `language` · `library` |
 | [`design`](plugins/hksop-optics/hksop/design) | Revisions, topology search and placement | `language` · `library` · `engine` |
-| [`tools.py`](plugins/hksop-optics/hksop/tools.py) | Operation registry and input validation | `language` · `library` · `engine` · `design` |
-| [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | Review files, integrity checks and replay | `language` · `library` · `engine` · `design` |
+| [`tools.py`](plugins/hksop-optics/hksop/tools.py) | Operation registry and input validation | `language` · `library` · `engine` · `design` · `drawing` |
+| [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | Review files, integrity checks and replay | `language` · `library` · `engine` · `design` · `drawing` |
 | [`preferences`](plugins/hksop-optics/hksop/preferences) | Interview state, rules and ranking | None |
 | [`storage`](plugins/hksop-optics/hksop/storage) | Local profiles and asset verification | `language` · `library` · `preferences` |
 | [`services.py`](plugins/hksop-optics/hksop/services.py) | Connect accounts and libraries outside deterministic replay | `tools` · `storage` · `preferences` · `library` · `language` |
+| [`drawing`](plugins/hksop-optics/hksop/drawing) | Logic, projection, preview and offline review | `language` |
+| [`cad`](plugins/hksop-optics/hksop/cad) | Open CASCADE geometry and STEP readback | — |
+| [`realization`](plugins/hksop-optics/hksop/realization) | Ordered stages, station binding and evidence | `language` · `engine` · `library` · `storage` · `drawing` · `cad` |
 
 One [deployable package](plugins/hksop-optics) contains the manifest, skill and Python implementation. The [dependency tests](tests/test_boundaries.py) reject cycles and reverse imports. The language has no knowledge of brands, solvers or transports.
 
 - [Language](plugins/hksop-optics/skills/optical-design/references/language.md) · HKSOP/0.7 vectors, mappings, constraints, shared factors and angular periods.
-- [Models and catalog](plugins/hksop-optics/skills/optical-design/references/optics.md) · 85 LBTEK optical entries, three LBTEK mounts and three Kungshu mount proxies. Confirm actual fit and calibration.
+- [Models and catalog](plugins/hksop-optics/skills/optical-design/references/optics.md) · 86 LBTEK optical entries, three LBTEK mounts and three Kungshu mount proxies. Confirm actual fit and calibration.
 - [Layout](plugins/hksop-optics/skills/optical-design/references/layout.md) · Board boundaries, ports, clearances, beam corridors, search budget and limits.
 
 ## Verification

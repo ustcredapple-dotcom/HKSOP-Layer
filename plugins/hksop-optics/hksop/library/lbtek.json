@@ -1,7 +1,7 @@
 {
   "format": "HKSOP-Selection/1",
   "id": "lbtek@1",
-  "as_of": "2026-12-17",
+  "as_of": "2026-12-19",
   "parts": {
     "AOM05-640-200": {
       "kind": "aom",
@@ -364,6 +364,21 @@
       "clear_mm": 3,
       "max_power_w": 1.5,
       "source": "https://en.lbtek.com/product/244"
+    },
+    "BCX10613-A": {
+      "kind": "lens",
+      "brand": "LBTEK",
+      "band_nm": [
+        400,
+        700
+      ],
+      "material": "N-BK7",
+      "profile": "biconvex",
+      "coating": "AR",
+      "diameter_mm": 25.4,
+      "focal_mm": 100,
+      "design_nm": 587.6,
+      "source": "https://www.lbtek.com/product/17"
     },
     "CX10611": {
       "kind": "lens",

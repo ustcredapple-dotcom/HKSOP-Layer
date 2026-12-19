@@ -14,8 +14,8 @@ from hksop.library.models import MODELS, validate_params, validate_state
 class CatalogTests(unittest.TestCase):
     def test_offline_sources_and_isolation(self):
         rows = catalog()
-        self.assertEqual(len(rows), 91)
-        self.assertEqual(sum(row["kind"] != "mount" for row in rows.values()), 85)
+        self.assertEqual(len(rows), 92)
+        self.assertEqual(sum(row["kind"] != "mount" for row in rows.values()), 86)
         for sku, row in rows.items():
             self.assertEqual(row["sku"], sku)
             self.assertIn("lbtek.com/product/", row["source"])

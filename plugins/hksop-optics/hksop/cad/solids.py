@@ -1,0 +1,547 @@
+"""Optional Open CASCADE geometry in mm. No hardware is synthesized from footprints.
+
+The board models the declared cylindrical holes, not helical threads. Verification
+is static and applies to the supplied closed solids and finite beam cylinders.
+"""
+
+import math
+import threading
+from contextlib import contextmanager
+from dataclasses import dataclass
+from itertools import combinations, product
+from numbers import Real
+from pathlib import Path
+from urllib.parse import quote, unquote
+
+from OCP.Bnd import Bnd_Box
+from OCP.BRep import BRep_Builder, BRep_Tool
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+from OCP.BRepBndLib import BRepBndLib
+from OCP.BRepBuilderAPI import (
+    BRepBuilderAPI_Copy,
+    BRepBuilderAPI_MakeEdge,
+    BRepBuilderAPI_MakeFace,
+    BRepBuilderAPI_MakePolygon,
+    BRepBuilderAPI_MakeWire,
+)
+from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.BRepGProp import BRepGProp
+from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
+from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cone, GeomAbs_Cylinder
+from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.GProp import GProp_GProps
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.Message import Message, Message_PrinterOStream
+from OCP.Standard import Standard_Failure
+from OCP.STEPCAFControl import STEPCAFControl_Reader, STEPCAFControl_Writer
+from OCP.STEPControl import STEPControl_AsIs, STEPControl_Reader
+from OCP.TCollection import TCollection_ExtendedString as Text
+from OCP.TDataStd import TDataStd_Name as Name
+from OCP.TDocStd import TDocStd_Document
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_SHELL, TopAbs_SOLID
+from OCP.TopExp import TopExp_Explorer
+from OCP.TopLoc import TopLoc_Location as Location
+from OCP.TopoDS import TopoDS, TopoDS_Compound
+from OCP.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
+
+try:
+    from OCP.collections import List_TopoDS_Shape as ShapeList
+    from OCP.collections import Sequence_TDF_Label as Labels
+except ImportError:  # Open CASCADE 7
+    from OCP.TDF import TDF_LabelSequence as Labels
+    from OCP.TopTools import TopTools_ListOfShape as ShapeList
+
+_IO_LOCK = threading.RLock()
+_LINEAR_MM = 1e-4
+_VOLUME_MM3 = 1e-6
+_BEAM_MM = 1e-6
+_MAX_HOLES = 10_000
+_MAX_PAIRS = 2_000_000
+_MAX_EXACT = 20_000
+
+
+@contextmanager
+def kernel():
+    """Contain native failures at the optional CAD boundary."""
+    try:
+        yield
+    except Standard_Failure as exc:
+        raise RuntimeError("Open CASCADE could not resolve the geometry") from exc
+
+
+@contextmanager
+def _step_io():
+    # STEP transfer writes native progress messages to stdout by default. An
+    # MCP/CLI stream must contain only its own messages. Restore all printers.
+    with _IO_LOCK:
+        messenger = Message.DefaultMessenger_s()
+        console = [p for p in messenger.Printers() if isinstance(p, Message_PrinterOStream)]
+        try:
+            for p in console:
+                messenger.RemovePrinter(p)
+            yield
+        finally:
+            for p in console:
+                messenger.AddPrinter(p)
+
+
+def _vector(values, n):
+    if len(values) != n or any(
+        isinstance(v, bool) or not isinstance(v, Real) or not math.isfinite(v) for v in values
+    ):
+        raise ValueError(f"Expected {n} finite coordinates")
+    return tuple(map(float, values))
+
+
+def _placement(matrix):
+    if len(matrix) != 4:
+        raise ValueError("Expected a homogeneous 4x4 matrix")
+    rows = [_vector(row, 4) for row in matrix]
+    if rows[3] != (0, 0, 0, 1):
+        raise ValueError("Invalid homogeneous row")
+    a, b, c = [gp_Vec(*row[:3]) for row in rows[:3]]
+    if max(abs(v.Magnitude() - 1) for v in (a, b, c)) > 1e-9 or (
+        abs(a.Dot(b)) > 1e-9 or (a.Crossed(b) - c).Magnitude() > 1e-9
+    ):
+        raise ValueError("Expected a proper rigid placement without scale, shear or reflection")
+    t = gp_Trsf()
+    t.SetValues(*(value for row in rows[:3] for value in row))
+    return Location(t)
+
+
+def _closed(shape):
+    # A per-solid selection must never silently discard a separate open shell.
+    return (
+        TopExp_Explorer(shape, TopAbs_SOLID).More()
+        and not TopExp_Explorer(shape, TopAbs_FACE, TopAbs_SOLID).More()
+        and all(BRep_Tool.IsClosed_s(s) for s in _parts(shape, TopAbs_SHELL))
+    )
+
+
+def load_step(path: Path, matrix):
+    """Load every transfer root; compose world placement with existing locations."""
+    loc = _placement(matrix)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    with _step_io():
+        reader = STEPControl_Reader()
+        if reader.ReadFile(str(path)) != IFSelect_RetDone:
+            raise ValueError("Cannot parse STEP")
+        reader.SetSystemLengthUnit(1.0)
+        roots = reader.NbRootsForTransfer()
+        if not roots or reader.TransferRoots() != roots:
+            raise ValueError("Incomplete STEP root transfer")
+        shape = reader.OneShape()
+    if shape.IsNull() or not TopExp_Explorer(shape, TopAbs_FACE).More():
+        raise ValueError("STEP contains no surfaces")
+    if not _closed(shape):
+        raise RuntimeError("Incomplete STEP: non-solid faces or open shells")
+    return shape.Moved(loc)
+
+
+def transform(shape, matrix):
+    """Left-compose a rigid world placement with the existing location."""
+    return shape.Moved(_placement(matrix))
+
+
+def compound(shapes: list):
+    """Keep all constituent solids and their locations without fusing them."""
+    if not shapes:
+        raise ValueError("Cannot assemble an empty compound")
+    result = TopoDS_Compound()
+    builder = BRep_Builder()
+    builder.MakeCompound(result)
+    for shape in shapes:
+        if shape.IsNull():
+            raise ValueError("Cannot add a null shape")
+        builder.Add(result, shape)
+    return result
+
+
+def board(spec):
+    """Extrude the perforated top face down from z=0, on a symmetric grid."""
+    w, h, thickness = _vector(spec["size_mm"], 3)
+    x0, y0 = _vector(spec["origin_mm"], 2)
+    pitch, diameter = _vector((spec["pitch_mm"], spec["hole_diameter_mm"]), 2)
+    if min(w, h, thickness, diameter) <= 0 or min(2 * x0, 2 * y0, pitch) <= diameter:
+        raise ValueError("Holes must be disjoint and strictly inside the board")
+
+    def count(size, margin):
+        steps = (size - 2 * margin) / pitch
+        if not math.isfinite(steps) or steps < 0 or abs(steps - round(steps)) > 1e-8:
+            raise ValueError("Pitch and board size do not give equal edge margins")
+        return round(steps) + 1
+
+    nx, ny = count(w, x0), count(h, y0)
+    if nx * ny > _MAX_HOLES:
+        raise ValueError("Too many holes for a single board")
+    rim = BRepBuilderAPI_MakePolygon()
+    for x, y in ((0, 0), (w, 0), (w, h), (0, h)):
+        rim.Add(gp_Pnt(x, y, 0))
+    rim.Close()
+    face = BRepBuilderAPI_MakeFace(rim.Wire())
+    down = gp_Dir(0, 0, -1)
+    for i, j in product(range(nx), range(ny)):
+        center = gp_Pnt(x0 + pitch * i, y0 + pitch * j, 0)
+        circle = gp_Circ(gp_Ax2(center, down), diameter / 2)
+        face.Add(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(circle).Edge()).Wire())
+    return BRepPrimAPI_MakePrism(face.Face(), gp_Vec(0, 0, -thickness)).Shape()
+
+
+def _parts(shape, kind):
+    it = TopExp_Explorer(shape, kind)
+    while it.More():
+        yield it.Current()
+        it.Next()
+
+
+def triangles(shape):
+    """Tessellate for display only, preserving world placement and face winding."""
+    mesh = BRepMesh_IncrementalMesh(shape, 0.08, False, 0.35, True)
+    if not mesh.IsDone():
+        raise ValueError("Tessellation failed")
+    cast = getattr(TopoDS, "Face", None) or TopoDS.Face_s
+    result = []
+    for item in _parts(shape, TopAbs_FACE):
+        face, loc = cast(item), Location()
+        m = BRep_Tool.Triangulation_s(face, loc)
+        if m is None or not m.NbTriangles():
+            raise ValueError("Face has no display mesh")
+        t = loc.Transformation()
+        vertices = [list(m.Node(j + 1).Transformed(t).Coord()) for j in range(m.NbNodes())]
+        for j in range(1, m.NbTriangles() + 1):
+            a, b, c = m.Triangle(j).Get()
+            if face.Orientation() == TopAbs_REVERSED:
+                b, c = c, b
+            result.append([vertices[a - 1], vertices[b - 1], vertices[c - 1]])
+    if not result:
+        raise ValueError("No triangles in shape")
+    return result
+
+
+def _document():
+    doc = TDocStd_Document(Text("MDTV-XCAF"))
+    return doc, XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+
+
+def export(shapes: dict, path: Path) -> None:
+    """Write one named occurrence per instance, keeping actual B-rep geometry."""
+    if not shapes or any(not isinstance(k, str) or not k for k in shapes):
+        raise ValueError("Expected nonempty STEP instance names")
+    doc, tool = _document()
+    root = tool.NewShape()
+    Name.Set_s(root, Text("HKSOP"))
+    seen = set()
+    for key, shape in shapes.items():
+        if shape.IsNull():
+            raise ValueError("Null shape: " + key)
+        # STEP writers differ in support for non-ASCII and reserved characters.
+        # Coincident occurrences sharing a TShape may otherwise lose their IDs.
+        token = hash(shape)
+        if token in seen:
+            shape = BRepBuilderAPI_Copy(shape, False, False).Shape()
+        seen.add(token)
+        name = Text(quote(key, safe="._-"))
+        definition = tool.NewShape()
+        tool.SetShape(definition, shape.Located(Location()))
+        Name.Set_s(definition, name)
+        occurrence = tool.AddComponent(root, definition, shape.Location())
+        Name.Set_s(occurrence, name)
+    tool.UpdateAssemblies()
+    with _step_io():
+        writer = STEPCAFControl_Writer()
+        writer.SetNameMode(True)
+        if (
+            not writer.Transfer(doc, STEPControl_AsIs)
+            or writer.Write(str(path)) != IFSelect_RetDone
+        ):
+            raise ValueError("STEP assembly export failed")
+
+
+def _readback(path):
+    doc, tool = _document()
+    with _step_io():
+        reader = STEPCAFControl_Reader()
+        reader.SetNameMode(True)
+        if reader.ReadFile(str(path)) != IFSelect_RetDone or not reader.Transfer(doc):
+            raise ValueError("Assembly STEP readback failed")
+    roots, items = Labels(), Labels()
+    tool.GetFreeShapes(roots)
+    if roots.Length() != 1 or not XCAFDoc_ShapeTool.GetComponents_s(roots.Value(1), items):
+        raise ValueError("Expected one STEP assembly")
+    result = {}
+    for i in range(1, items.Length() + 1):
+        item, attr = items.Value(i), Name()
+        if not item.FindAttribute(Name.GetID_s(), attr):
+            raise ValueError("Unnamed STEP instance")
+        key = unquote(attr.Get().ToExtString())
+        if not key or key in result:
+            raise ValueError("Missing or duplicate STEP instance")
+        result[key] = XCAFDoc_ShapeTool.GetShape_s(item)
+    return result
+
+
+def members(shape):
+    """Solid occurrences, without deduplication or spatial sorting."""
+    return list(_parts(shape, TopAbs_SOLID))
+
+
+def _bounds(shape):
+    b = Bnd_Box()
+    BRepBndLib.AddOptimal_s(shape, b, False, False)
+    if b.IsVoid() or b.IsOpen():
+        raise ValueError("Unbounded or empty geometry")
+    return _vector(b.CornerMin().Coord() + b.CornerMax().Coord(), 6)
+
+
+def mounting_holes(shape):
+    """Full cylindrical holes at z=0, including a connected entry chamfer.
+
+    Return the radius of the bore, not the larger chamfer radius. A slot or
+    external boss with a circular arc must not count as a mounting hole.
+    """
+    face_cast = getattr(TopoDS, "Face", None) or TopoDS.Face_s
+    edge_cast = getattr(TopoDS, "Edge", None) or TopoDS.Edge_s
+    chamfers, rims = set(), {}
+    for f in _parts(shape, TopAbs_FACE):
+        surface = BRepAdaptor_Surface(face_cast(f))
+        kind = surface.GetType()
+        if kind not in (GeomAbs_Cylinder, GeomAbs_Cone):
+            continue
+        geom = surface.Cylinder() if kind == GeomAbs_Cylinder else surface.Cone()
+        if (f.Orientation() == TopAbs_REVERSED) != geom.Position().Direct():
+            continue
+        if abs(geom.Axis().Direction().Z()) < 1 - 1e-10:
+            continue
+        lo, hi = _bounds(f)[2::3]
+        if lo < -_LINEAR_MM or hi <= _LINEAR_MM:
+            continue
+        for edge in _parts(f, TopAbs_EDGE):
+            curve = BRepAdaptor_Curve(edge_cast(edge))
+            if curve.GetType() != GeomAbs_Circle:
+                continue
+            circle = curve.Circle()
+            x, y, z = circle.Location().Coord()
+            if kind == GeomAbs_Cone:
+                if abs(lo) <= _LINEAR_MM and abs(z - hi) <= _LINEAR_MM:
+                    chamfers.add(hash(edge))
+            elif abs(z - lo) <= _LINEAR_MM and abs(circle.Radius() - geom.Radius()) <= _LINEAR_MM:
+                key = (round(x, 6), round(y, 6), round(geom.Radius(), 6))
+                arc = curve.LastParameter() - curve.FirstParameter()
+                rims.setdefault(key, []).append((hash(edge), z, arc))
+    result = []
+    for key, edges in rims.items():
+        span = sum(arc for edge, z, arc in edges if abs(z) <= _LINEAR_MM or edge in chamfers)
+        if span >= math.tau - 1e-6:
+            result.append(key)
+    return sorted(result)
+
+
+def _properties(shape):
+    props = GProp_GProps()
+    BRepGProp.VolumeProperties_s(shape, props)
+    mass = props.Mass()
+    if not math.isfinite(mass):
+        raise ValueError("Nonfinite solid volume")
+    return props
+
+
+def _measure(solids):
+    total = GProp_GProps()
+    for s in solids:
+        props = _properties(s)
+        if props.Mass() <= 0:
+            raise ValueError("Nonpositive volume in a solid")
+        total.Add(props)
+    center = _vector(total.CentreOfMass().Coord(), 3) if solids else (0, 0, 0)
+    return total.Mass(), list(center)
+
+
+@dataclass
+class _Body:
+    name: str
+    index: int
+    solid: object
+    box: tuple
+
+
+def _inspect(name, shape):
+    solids = members(shape)
+    closed = _closed(shape)
+    valid = BRepCheck_Analyzer(shape).IsValid()
+    volume, center = _measure(solids)
+    good = valid and closed
+    items = [_Body(name, i, s, _bounds(s)) for i, s in enumerate(solids)] if good else []
+    return {
+        "solids": len(solids),
+        "closed": closed,
+        "valid": valid,
+        "bounds_mm": list(_bounds(shape)),
+        "volume_mm3": volume,
+        "center_of_mass_mm": center,
+        "usable": good,
+    }, items
+
+
+def _beam(spec, names):
+    start = _vector(spec["start_mm"], 3)
+    end = _vector(spec["end_mm"], 3)
+    (radius,) = _vector((spec["radius_mm"],), 1)
+    excluded = spec.get("exclude", [])
+    if not isinstance(excluded, list) or not set(excluded) <= names:
+        raise ValueError("Unknown beam exclusion")
+    length = math.dist(start, end)
+    if length <= 0 or radius <= 0 or not math.isfinite(length):
+        raise ValueError("Expected a finite beam with positive radius and length")
+    axis = gp_Ax2(gp_Pnt(*start), gp_Dir(*(b - a for a, b in zip(start, end))))
+    tube = BRepPrimAPI_MakeCylinder(axis, radius, length).Shape()
+    return tube, _bounds(tube), set(excluded)
+
+
+def _span(a, b):
+    return [min(a[j + 3], b[j + 3]) - max(a[j], b[j]) for j in range(3)]
+
+
+def _overlap(a, b):
+    # The same body is reused in subsequent intersections and beam checks.
+    args, tools = ShapeList(), ShapeList()
+    args.Append(a)
+    tools.Append(b)
+    common = BRepAlgoAPI_Common()
+    common.SetArguments(args)
+    common.SetTools(tools)
+    common.SetNonDestructive(True)
+    common.SetToFillHistory(False)
+    common.Build()
+    if not common.IsDone() or common.Shape().IsNull():
+        raise ValueError("Solid intersection failed")
+    return sum(abs(_properties(piece).Mass()) for piece in members(common.Shape()))
+
+
+def _audit(bodies, beams, report):
+    stats = report["counts"]
+    stats["solid_pairs"] = math.comb(len(bodies), 2)
+    stats["beam_solid_pairs"] = len(beams) * len(bodies)
+    if stats["solid_pairs"] + stats["beam_solid_pairs"] > _MAX_PAIRS:
+        raise ValueError("Pair budget exceeded")
+    for a, b in combinations(bodies, 2):
+        span = _span(a.box, b.box)
+        if min(span) <= 0 or math.prod(span) <= _VOLUME_MM3:
+            stats["box_separated_or_contact"] += 1
+            continue
+        if stats["boolean_tests"] >= _MAX_EXACT:
+            raise ValueError("Boolean budget exceeded")
+        stats["boolean_tests"] += 1
+        try:
+            volume = _overlap(a.solid, b.solid)
+        except Exception as exc:
+            report["issues"].append(f"Intersection unresolved for {a.name}/{b.name}: {exc}")
+            continue
+        if volume > _VOLUME_MM3:
+            key = "internal_collisions" if a.name == b.name else "collisions"
+            report[key].append(
+                {
+                    "instances": [a.name, b.name],
+                    "solid_indices": [a.index, b.index],
+                    "volume_mm3": volume,
+                }
+            )
+
+    for index, spec in enumerate(beams):
+        tube, box, excluded = _beam(spec, report["readback"].keys())
+        for body in bodies:
+            if body.name in excluded:
+                stats["beam_excluded"] += 1
+                continue
+            if min(_span(body.box, box)) < -_BEAM_MM:
+                stats["beam_box_separated"] += 1
+                continue
+            if stats["beam_distance_tests"] >= _MAX_EXACT:
+                raise ValueError("Beam test budget exceeded")
+            stats["beam_distance_tests"] += 1
+            try:
+                test = BRepExtrema_DistShapeShape(tube, body.solid)
+                if not test.IsDone() or not test.NbSolution() or not math.isfinite(test.Value()):
+                    raise ValueError("No distance solution")
+                if test.Value() <= _BEAM_MM or test.InnerSolution():
+                    report["obstructions"].append(
+                        {
+                            "beam_index": index,
+                            "beam_id": spec.get("id"),
+                            "instance": body.name,
+                            "solid_index": body.index,
+                            "gap_mm": test.Value(),
+                        }
+                    )
+            except Exception as exc:
+                report["issues"].append(f"Beam {index} unresolved at {body.name}: {exc}")
+
+
+def verify(shapes: dict, path: Path, beams: list) -> dict:
+    """Check the emitted STEP, using its own bodies rather than the input shapes.
+
+    Internal collisions belong to the imported instance, not a placement error.
+    Solid contact is allowed, but any non-exempt beam contact is an obstruction.
+    A failed predicate never becomes a pass just because another test succeeded.
+    """
+    report = {
+        "state": "unknown",
+        "scope": "static_closed_solids_and_supplied_beam_envelopes",
+        "readback": {},
+        "collisions": [],
+        "internal_collisions": [],
+        "obstructions": [],
+        "issues": [],
+        "counts": dict(
+            box_separated_or_contact=0,
+            boolean_tests=0,
+            beam_excluded=0,
+            beam_box_separated=0,
+            beam_distance_tests=0,
+        ),
+        "tolerance": dict(overlap_mm3=_VOLUME_MM3, beam_mm=_BEAM_MM, bounds_mm=_LINEAR_MM),
+        "manufacturing_released": False,
+    }
+    mismatch = False
+    try:
+        after = _readback(path)
+        if after.keys() != shapes.keys():
+            missing = sorted(shapes.keys() - after.keys())
+            extra = sorted(after.keys() - shapes.keys())
+            report["issues"].append(f"STEP instance mismatch: missing={missing}, extra={extra}")
+            mismatch = True
+        bodies = []
+        for name, shape in after.items():
+            data, pieces = _inspect(name, shape)
+            report["readback"][name] = data
+            if not data["usable"]:
+                report["issues"].append(f"Invalid, open or non-solid geometry: {name}")
+            if name in shapes:
+                source = shapes[name]
+                reference = members(source)
+                data["delta_bbox_mm"] = max(
+                    abs(x - y) for x, y in zip(data["bounds_mm"], _bounds(source))
+                )
+                v, center = _measure(reference)
+                data["delta_center_mm"] = math.dist(center, data["center_of_mass_mm"])
+                data["delta_volume_mm3"] = data["volume_mm3"] - v
+                if (
+                    data["solids"] != len(reference)
+                    or data["delta_bbox_mm"] > _LINEAR_MM
+                    or data["delta_center_mm"] > _LINEAR_MM
+                    or not math.isclose(v, data["volume_mm3"], rel_tol=1e-7, abs_tol=1e-3)
+                ):
+                    report["issues"].append(f"STEP geometry mismatch: {name}")
+                    mismatch = True
+            bodies.extend(pieces)
+        _audit(bodies, beams, report)
+    except Exception as exc:
+        report["issues"].append(f"Incomplete CAD verification: {exc}")
+    if mismatch or report["collisions"] or report["internal_collisions"] or report["obstructions"]:
+        report["state"] = "fail"
+    elif not report["issues"]:
+        report["state"] = "pass"
+    return report

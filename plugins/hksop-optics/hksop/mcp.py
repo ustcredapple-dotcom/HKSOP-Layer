@@ -8,6 +8,7 @@ from importlib.resources import files
 
 from hksop import __version__, services
 from hksop.delivery import render
+from hksop.realization import session
 from hksop.tools import EXAMPLES, TOOLS, decode, describe, encode, run
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -33,14 +34,14 @@ _READ = {
 
 _ARTIFACT = {
     "name": "artifact",
-    "description": "Get a proposal's board.svg or bom.csv from a session result. Returns text, never writes files.",
+    "description": "Get a proposal's logic.svg, envelope board.svg or bom.csv from a session result. Returns text, never writes files.",
     "inputSchema": {
         "type": "object",
         "required": ["id", "name"],
         "additionalProperties": False,
         "properties": {
             "id": {"type": "string"},
-            "name": {"type": "string", "enum": ["board.svg", "bom.csv"]},
+            "name": {"type": "string", "enum": ["logic.svg", "board.svg", "bom.csv"]},
         },
     },
 }
@@ -48,11 +49,13 @@ _ARTIFACT = {
 _EXAMPLES = {f"hksop://examples/{key}": key for key in tuple(EXAMPLES)}
 
 
+_RELAY = "hksop://realization/relay"
 _GUIDES = {
     f"hksop://standards/{name}": name
     for name in (
         "intake",
         "preferences",
+        "realization",
         "engineering/assembly",
         "engineering/drawing",
         "engineering/manufacturing",
@@ -68,6 +71,7 @@ class Results:
     """A bounded, process-private store of immutable results, keyed by content."""
 
     def __init__(self):
+        self.bundles = session.Bundles()
         self.entries = OrderedDict()
         self.size = 0
 
@@ -129,8 +133,16 @@ class Results:
             raise ValueError("expected an argument object")
         if name == "read_result":
             return self.read(args)
+        if name == "realize":
+            return json.loads(encode(self.bundles.create(self.resolve(args))))
+        if name == "read_artifact":
+            return self.bundles.read(args)
         if name == "artifact":
-            if set(args) != {"id", "name"} or args["name"] not in ("board.svg", "bom.csv"):
+            if set(args) != {"id", "name"} or args["name"] not in (
+                "logic.svg",
+                "board.svg",
+                "bom.csv",
+            ):
                 raise ValueError("expected id and an artifact name")
             result = self.get(args["id"])
             if not result.get("design") or "power_balance" not in result:
@@ -199,7 +211,7 @@ class Server:
                 "protocolVersion": requested if requested in PROTOCOLS else PROTOCOLS[0],
                 "serverInfo": {"name": "hksop-optics", "version": __version__},
                 "capabilities": {"tools": {"listChanged": False}, "resources": {}},
-                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Read the standards resources before engineering work. Use tune with double_pass for RF ranges and stage settings. Unknown is unproved. No tool releases manufacture.",
+                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Read the standards resources before engineering work. Use tune with double_pass for RF ranges and stage settings. Use realize in order: 01 graph, 02 verified kit projection on the breadboard, 03 3D assembly and verification. A proposal board.svg is only an envelope. Stop at any fail or unknown. Unknown is unproved. No tool releases manufacture.",
             }
         elif method == "ping":
             result = {}
@@ -211,6 +223,7 @@ class Server:
                     {"uri": uri, "name": key, "mimeType": "application/json"}
                     for uri, key in _EXAMPLES.items()
                 ]
+                + [{"uri": _RELAY, "name": "Mounted lens pair", "mimeType": "application/json"}]
                 + [
                     {"uri": uri, "name": key, "mimeType": "text/markdown"}
                     for uri, key in _GUIDES.items()
@@ -220,6 +233,15 @@ class Server:
             result = {"resourceTemplates": []}
         elif method == "resources/read":
             uri = params.get("uri")
+            if uri == _RELAY:
+                text = files("hksop.realization").joinpath("relay.json").read_text(encoding="utf-8")
+                return dict(
+                    jsonrpc="2.0",
+                    id=rid,
+                    result={
+                        "contents": [{"uri": uri, "mimeType": "application/json", "text": text}]
+                    },
+                )
             if isinstance(uri, str) and uri in _GUIDES:
                 guide = files("hksop").joinpath(
                     "standards", *_GUIDES[uri].split("/")[:-1], _GUIDES[uri].split("/")[-1] + ".md"
@@ -244,7 +266,7 @@ class Server:
                 "contents": [{"uri": uri, "mimeType": "application/json", "text": encode(example)}]
             }
         elif method == "tools/list":
-            tools = describe() + services.describe() + [_READ, _ARTIFACT]
+            tools = describe() + services.describe() + session.describe() + [_READ, _ARTIFACT]
             for tool in tools:
                 tool["annotations"] = {
                     "readOnlyHint": tool["name"] != "feedback",
@@ -256,6 +278,8 @@ class Server:
         elif method == "tools/call":
             name = params.get("name")
             if not isinstance(name, str) or name not in TOOLS.keys() | services.ACTIONS.keys() | {
+                "realize",
+                "read_artifact",
                 "read_result",
                 "artifact",
             }:
@@ -300,5 +324,5 @@ def serve():
                         message.get("id") if isinstance(message, dict) else None,
                     )
         if response is not None:
-            sys.stdout.buffer.write((compact(response) + "\n").encode())
+            sys.stdout.buffer.write((compact(response) + "\n").encode("utf-8", "backslashreplace"))
             sys.stdout.buffer.flush()

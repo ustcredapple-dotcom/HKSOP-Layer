@@ -9,6 +9,7 @@ from hksop.design.document import Design
 from hksop.design.layout import layout
 from hksop.design.search import search
 from hksop.design.synthesis import propose
+from hksop.drawing import logic
 from hksop.engine.analysis import diagnose, solve_checked
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
@@ -228,6 +229,12 @@ def _example(r):
 
 ENV = "models catalogs standards"
 TOOLS = {
+    "schematic": Tool(
+        "Draw an HKSOP document as a logical SVG before physical placement.",
+        "document",
+        "",
+        lambda r: {"svg": logic.render(r["document"]), "manufacturing_released": False},
+    ),
     "example": Tool(
         "Get an executable input by name: " + ", ".join(EXAMPLES) + ".", "name", "", _example
     ),

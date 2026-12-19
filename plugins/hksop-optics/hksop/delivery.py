@@ -15,12 +15,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from hksop.design.layout import svg
+from hksop.drawing import logic
 from hksop.engine.pipeline import plain
 from hksop.language import core
 
 FORMAT = "HKSOP-Delivery/1"
 _BASE = {"request.json", "result.json", "manifest.json"}
-_PROPOSAL = _BASE | {"board.svg", "bom.csv"}
+_EARLY_PROPOSAL = _BASE | {"board.svg", "bom.csv"}
+_PROPOSAL = _EARLY_PROPOSAL | {"logic.svg"}
 _COLUMNS = ("instance", "kind", "brand", "sku", "proxy", "status", "source")
 
 
@@ -87,6 +89,7 @@ def render(action: str, request: dict, result: dict) -> dict[str, bytes]:
     files = {"request.json": _encode(request, keep_order=True), "result.json": _encode(result)}
     if action == "propose" and isinstance(result, dict) and result.get("design") is not None:
         try:
+            files["logic.svg"] = logic.render(result["design"]["document"]).encode()
             views = result["design"]["views"]
             layout = plain(core.loads(core.dumps(views["layout"]["payload"])))
             files["board.svg"] = svg(layout).encode("utf-8")
@@ -126,7 +129,7 @@ def _snapshot(root):
     """Read a fixed, flat set of regular files. Never open a path from the manifest."""
     core.check(not root.is_symlink() and root.is_dir(), "expected a regular bundle directory")
     names = {item.name for item in root.iterdir()}
-    core.check(names == _BASE or names == _PROPOSAL, "unexpected bundle file set")
+    core.check(names in (_BASE, _PROPOSAL, _EARLY_PROPOSAL), "unexpected bundle file set")
     files = {}
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     for name in sorted(names):
@@ -156,6 +159,11 @@ def verify(folder, run) -> dict:
     fresh = run(action, request)
     expected = render(action, request, fresh)
     files["manifest.json"] = raw
+    if set(files) == _EARLY_PROPOSAL and "logic.svg" in expected:
+        del expected["logic.svg"]
+        expected["manifest.json"] = _manifest(
+            action, {k: v for k, v in expected.items() if k != "manifest.json"}
+        )
     core.check(files.keys() == expected.keys(), "replay produced a different file set")
     for name, content in expected.items():
         core.check(files[name] == content, "replay differs in " + name)

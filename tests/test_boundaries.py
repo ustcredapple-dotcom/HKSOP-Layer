@@ -10,20 +10,27 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "plugins" / "hksop-optics" / "hksop"
 LAYERS = {
     "language": set(),
+    "drawing": {"language"},
+    "cad": set(),
+    "realization": {"drawing", "cad", "storage", "language", "library", "engine"},
     "preferences": set(),
     "storage": {"library", "preferences", "language"},
     "services": {"library", "language", "preferences", "storage", "tools"},
     "library": {"language"},
     "engine": {"language", "library"},
     "design": {"language", "library", "engine"},
-    "tools": {"language", "library", "engine", "design"},
-    "delivery": {"language", "library", "engine", "design"},
-    "cli": {"services", "storage", "tools", "delivery", "mcp"},
-    "mcp": {"services", "tools", "delivery"},
+    "tools": {"language", "library", "engine", "design", "drawing"},
+    "delivery": {"language", "library", "engine", "design", "drawing"},
+    "cli": {"services", "storage", "tools", "delivery", "mcp", "realization"},
+    "mcp": {"services", "tools", "delivery", "realization"},
     "__main__": {"cli"},
 }
 # A package is not a blanket license to depend on every sibling.
 PEERS = {
+    "drawing.preview": {"drawing.plan"},
+    "realization.geometry": {"realization.scene"},
+    "realization.pipeline": {"realization.geometry", "realization.scene", "realization.binding"},
+    "realization.session": {"realization.pipeline"},
     "library.records": {"library.motion"},
     "preferences.interview": {"preferences.policy"},
     "storage.profiles": {"storage.local"},
@@ -113,6 +120,8 @@ class Boundaries(unittest.TestCase):
             for line, name, alias, symbols in imports(tree, package):
                 location = f"{source}:{line} imports {name}"
                 if name.split(".")[0] != "hksop":
+                    if source == "cad.solids" and name.split(".")[0] == "OCP":
+                        continue
                     self.assertIn(name.split(".")[0], sys.stdlib_module_names, location)
                     continue
                 target = name.removeprefix("hksop.")

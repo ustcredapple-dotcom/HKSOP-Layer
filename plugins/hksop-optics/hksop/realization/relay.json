@@ -1,0 +1,235 @@
+{
+  "document": {
+    "format": "HKSOP/0.7",
+    "id": "Relay",
+    "mode": "candidate",
+    "root": "System",
+    "vectors": {
+      "I": {
+        "v": {
+          "lambda": 532,
+          "power": 100,
+          "s1": 20,
+          "s2": 0,
+          "s3": 0,
+          "dx": 0,
+          "da": 0,
+          "dh": 0,
+          "db": 0
+        }
+      },
+      "LIn": {},
+      "LOut": {},
+      "BIn": {},
+      "T": {},
+      "A": {}
+    },
+    "maps": {
+      "D1": {
+        "op": "bench_space",
+        "in": [
+          "I"
+        ],
+        "out": [
+          "LIn"
+        ],
+        "params": {
+          "fields": [
+            "lambda",
+            "power",
+            "s1",
+            "s2",
+            "s3",
+            "dx",
+            "da",
+            "dh",
+            "db"
+          ],
+          "length": 100
+        }
+      },
+      "L1": {
+        "op": "bench_lens",
+        "in": [
+          "LIn"
+        ],
+        "out": [
+          "LOut"
+        ],
+        "params": {
+          "fields": [
+            "lambda",
+            "power",
+            "s1",
+            "s2",
+            "s3",
+            "dx",
+            "da",
+            "dh",
+            "db"
+          ],
+          "focal": 100
+        }
+      },
+      "D2": {
+        "op": "bench_space",
+        "in": [
+          "LOut"
+        ],
+        "out": [
+          "BIn"
+        ],
+        "params": {
+          "fields": [
+            "lambda",
+            "power",
+            "s1",
+            "s2",
+            "s3",
+            "dx",
+            "da",
+            "dh",
+            "db"
+          ],
+          "length": 200
+        }
+      },
+      "L2": {
+        "op": "bench_lens",
+        "in": [
+          "BIn"
+        ],
+        "out": [
+          "T"
+        ],
+        "params": {
+          "fields": [
+            "lambda",
+            "power",
+            "s1",
+            "s2",
+            "s3",
+            "dx",
+            "da",
+            "dh",
+            "db"
+          ],
+          "focal": 100
+        }
+      },
+      "D3": {
+        "op": "bench_space",
+        "in": [
+          "T"
+        ],
+        "out": [
+          "A"
+        ],
+        "params": {
+          "fields": [
+            "lambda",
+            "power",
+            "s1",
+            "s2",
+            "s3",
+            "dx",
+            "da",
+            "dh",
+            "db"
+          ],
+          "length": 100
+        }
+      },
+      "System": {
+        "op": "group",
+        "children": [
+          "D1",
+          "L1",
+          "D2",
+          "L2",
+          "D3"
+        ],
+        "out": [
+          "A"
+        ],
+        "in": [
+          "I"
+        ]
+      }
+    },
+    "constraints": [
+      {
+        "use": "target",
+        "lhs": "A.power",
+        "cmp": "==",
+        "rhs": 100
+      }
+    ]
+  },
+  "placement": {
+    "board": {
+      "size_mm": [
+        425,
+        200,
+        12.5
+      ],
+      "pitch_mm": 12.5,
+      "origin_mm": [
+        12.5,
+        12.5
+      ],
+      "hole_diameter_mm": 6
+    },
+    "ports": {
+      "I": {
+        "point_mm": [
+          12.5,
+          62.5,
+          62.5
+        ],
+        "dir": [
+          1,
+          0,
+          0
+        ]
+      },
+      "A": {
+        "point_mm": [
+          412.5,
+          62.5,
+          62.5
+        ],
+        "dir": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    "stations": {
+      "L1": {
+        "record": "new-lens-filter",
+        "yaw_deg": 0,
+        "optical": {
+          "step_sha256": "acdfacb02a0cd6d6af8a9a76ae41af0597c2da9b50e0cd8c920797ee860ba932",
+          "members": [
+            6
+          ],
+          "clear_radius_mm": 3
+        }
+      },
+      "L2": {
+        "record": "new-lens-filter",
+        "yaw_deg": 0,
+        "optical": {
+          "step_sha256": "acdfacb02a0cd6d6af8a9a76ae41af0597c2da9b50e0cd8c920797ee860ba932",
+          "members": [
+            6
+          ],
+          "clear_radius_mm": 3
+        }
+      }
+    },
+    "beam_radius_mm": 0.8
+  }
+}

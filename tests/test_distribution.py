@@ -32,7 +32,7 @@ class Distribution(unittest.TestCase):
 
     def test_catalog_and_query_are_complete(self):
         data = load(PLUGIN / "hksop/library/lbtek.json")
-        self.assertEqual(len(data["parts"]), 91)
+        self.assertEqual(len(data["parts"]), 92)
         self.assertEqual(sum("proxy_sku" in x for x in data["parts"].values()), 3)
         declared = {(m.ID, k) for m in MODELS.values() for k in m.OPS}
         discovered = {(x["model"], x["operation"]) for x in run("query", {})["operations"]}

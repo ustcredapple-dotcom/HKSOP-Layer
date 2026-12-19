@@ -1,12 +1,14 @@
 """Exercise the public command line and an interactive MCP session outside the checkout."""
 
 import asyncio
+import base64
 import csv
 import json
 import os
 import subprocess
 import sys
 import unittest
+from hashlib import sha256
 from importlib.util import find_spec
 from io import StringIO
 from pathlib import Path
@@ -100,6 +102,20 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["state"], "invalid")
         return data
 
+    async def test_ordered_artifact_over_stdio(self):
+        await self.initialize()
+        example = await self.rpc("resources/read", {"uri": "hksop://realization/relay"})
+        req = json.loads(example["contents"][0]["text"])
+        m = await self.call("realize", dict(req, through="logic"))
+        self.assertEqual([r["stage"] for r in m["stages"]], ["logic"])
+        self.assertEqual(m["state"], "pass")
+        ref = {"id": m["bundle_id"], "name": "01-logic.svg"}
+        chunk = await self.call("read_artifact", ref)
+        raw = base64.b64decode(chunk["base64"], validate=True)
+        self.assertEqual(sha256(raw).hexdigest(), m["files"]["01-logic.svg"]["sha256"])
+        await self.call("read_artifact", dict(ref, name="../01-logic.svg"), invalid=True)
+        self.assertEqual(await self.rpc("ping"), {})
+
     async def test_standards_and_account_actions(self):
         await self.initialize()
         tools = {t["name"]: t for t in (await self.rpc("tools/list"))["tools"]}
@@ -120,7 +136,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["result"]["stage"], "complete")
         resources = (await self.rpc("resources/list"))["resources"]
         standards = [r for r in resources if r["mimeType"] == "text/markdown"]
-        self.assertEqual(len(standards), 5)
+        self.assertEqual(len(standards), 6)
         for row in standards:
             content = (await self.rpc("resources/read", {"uri": row["uri"]}))["contents"][0]
             self.assertTrue(content["text"].startswith("# "))
@@ -131,7 +147,17 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         by_name = {t["name"]: t for t in tools}
         self.assertEqual(len(tools), len(by_name))
         self.assertTrue(
-            {"example", "diagnose", "read_result", "artifact", "propose"} <= by_name.keys()
+            {
+                "example",
+                "diagnose",
+                "read_result",
+                "artifact",
+                "propose",
+                "schematic",
+                "realize",
+                "read_artifact",
+            }
+            <= by_name.keys()
         )
         self.assertEqual(
             set(by_name["propose"]["inputSchema"]["required"]), {"document", "requirements"}
