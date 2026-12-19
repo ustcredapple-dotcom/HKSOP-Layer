@@ -35,6 +35,8 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 - Pass the source document and chosen models to `compile`, `trace`, `solve` or `diagnose`. Trace evaluates one setting. Solve returns a common nominal setting for supported affine graphs. Write a proposed witness into control values and retest locked acceptance. Diagnose separates exact bounds from local derivatives. A full local rank alone does not prove controllability over a finite range.
 - For RF control, use [tuning](references/tuning.md). Call `tune` on the complete optical graph. Read `mapping.fields` for the existing components, then check `joint`, `hold` and every stage. Never assume two visits to one device give independent controls. Never infer a sweep from a catalog carrier frequency.
 
+For XYC1, FM01, MT-FLF1S and LL on UMA1, find a pose with `select` using kind `kit` and null wavelength. Use [kit_map](references/kits.md) for signed ports, mounting offsets and a traceable graph. Match its SKU and STEP digest when using the attached library.
+
 ## Deliver an optical design in order
 
 Use the [realization contract](../../hksop/standards/realization.md) for every physical design. Carry one graph forward. Present the stages in order even if one call returns them all. When a user requests only an intermediate stage, stop there.

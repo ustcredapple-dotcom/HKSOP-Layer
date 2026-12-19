@@ -140,6 +140,9 @@ class Geometry(unittest.TestCase):
             out = self.audit({"partial": shape})
             self.assertEqual(out["state"], "unknown", out)
             self.assertFalse(out["readback"]["partial"]["usable"])
+            projection, closed = cad.load_projection(self.path, shift())
+            self.assertFalse(closed)
+            self.assertTrue(cad.triangles(projection))
             with self.assertRaises(RuntimeError):
                 cad.load_step(self.path, shift())
 

@@ -12,7 +12,7 @@ from fractions import Fraction as Q
 from math import hypot, isfinite
 
 from hksop.language.core import PI, Unknown, ids
-from hksop.library import aom
+from hksop.library import aom, kits
 
 ID = "bench@1"
 UNITS = {
@@ -33,6 +33,7 @@ _STOKES = ("power", "s1", "s2", "s3")
 _PAIRS = (("dx", "da"), ("dh", "db"), ("qRe", "qIm"))
 # Additional mandatory and optional keys, beyond fields and scalar eta.
 _KEYS = {
+    "kit": ({"kit"}, {"step_sha256", "reflectance", "trim_urad", "center_um", "beam_radius_um"}),
     "space": ({"length"}, set()),
     "lens": ({"focal"}, set()),
     "mirror": (set(), {"turn", "tilt", "sign", "sign_y"}),
@@ -163,7 +164,8 @@ def validate_params(m, factors=None):
         "unsupported operation",
     )
     op = m["op"].removeprefix("bench_")
-    _ports(m, 2 if op in ("pbs", "sampler") else 1)
+    if op != "kit":
+        _ports(m, 2 if op in ("pbs", "sampler") else 1)
     p = m.get("params")
     req, opt = _KEYS[op]
     _require(
@@ -173,6 +175,35 @@ def validate_params(m, factors=None):
         f"missing or extra {op} params",
     )
     names = _fields(p["fields"])
+    if op == "kit":
+        row = kits.get(p["kit"])
+        _require(
+            p.get("step_sha256", row["step_sha256"]) == row["step_sha256"], "Stale kit binding"
+        )
+        _ports(m, len(row["directions"]))
+        _require({"dx", "da", "dh", "db"} <= names, "kit maps need both ray planes")
+        _require(
+            ("reflectance" in p) == ("power" in names and len(row["directions"]) == 2),
+            "supply reflectance only for a two-port power calculation",
+        )
+        if "center_um" in p:
+            v = p["center_um"]
+            _require(
+                row["family"] == "XYC1" and isinstance(v, list) and len(v) == 2,
+                "expected XY aperture center",
+            )
+            for offset in v:
+                _value(offset, "center_um", "um", factors)
+        if "trim_urad" in p:
+            _require(row["family"] == "LL-UMA1", "no calibrated live trim on this kit")
+            _value(p["trim_urad"], "trim_urad", "urad", factors)
+        if "beam_radius_um" in p:
+            r = p["beam_radius_um"]
+            _require(
+                type(r) in (int, Q) and r >= 0,
+                "invalid nominal beam radius",
+            )
+        _require(row["normal"] is not None or "eta" not in p, "parked mirror is bypassed")
     if op == "aom_rf":
         return aom.validate(p, factors, working_point=factors is not None)
     for k in p.keys() & _PARAM_UNITS.keys():
@@ -286,10 +317,17 @@ def emit(m):
     op, p = m["op"].removeprefix("bench_"), m["params"]
     src = m["in"][0]
     result = {}
+    kit = kits.get(p["kit"]) if op == "kit" else None
     for index, port in enumerate(m["out"]):
         d = {k: src + "." + k for k in p["fields"]}
         eta = p.get("eta", 1)
-        if op in ("space", "mirror", "lens"):
+        if kit is not None:
+            # Deviations are relative to the nominal unrolled axis of each output.
+            # The installed yaw already determines that axis. Only the incremental
+            # mechanical trim changes the reflected slope.
+            if list(kit["directions"])[index] == "R" and "trim_urad" in p:
+                d["da"] = ["+", d["da"], ["*", 2, p["trim_urad"]]]
+        elif op in ("space", "mirror", "lens"):
             _ray(d, op, p)
         elif op in ("hwp", "qwp"):
             _plate(d, op, p["axis"])
@@ -305,7 +343,7 @@ def emit(m):
         elif op == "aom_rf":
             eta = aom.propagate(d, p, calibration)
         if "power" in d:
-            if op == "sampler":
+            if op == "sampler" or (kit and len(kit["directions"]) == 2):
                 r = p["reflectance"]
                 eta = ["*", eta, (r if index else ["-", 1, r])]
             if eta != 1:

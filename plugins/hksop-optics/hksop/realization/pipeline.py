@@ -1,5 +1,6 @@
 """Ordered, fail-closed optical design review. Each run starts in an empty directory."""
 
+from copy import deepcopy
 from hashlib import file_digest
 from pathlib import Path
 
@@ -32,10 +33,30 @@ def _logic(folder, req):
         all(r["satisfied"] for r in trace["comparisons"]),
         "Working point violates a graph constraint. Inspect 01-trace.json.",
     )
-    return {"outputs": list(trace["outputs"]), "scope": "working_point_only"}, trace
+    return {"outputs": list(trace["outputs"]), "scope": "working_point_only"}, trace, compiled
 
 
-def _plan(folder, req, trace):
+def _physical_document(source, compiled):
+    """Resolve bound kit poses from the same parameter set used for the trace."""
+    doc = deepcopy(source)
+    stations = {}
+    bindings = compiled.get("meta", {}).get("resolution", {}).get("bindings", {})
+    for key, node in doc["maps"].items():
+        if node["op"] != "bench_kit":
+            continue
+        node["params"] = bindings[key]["params"]
+        hardware = compiled["maps"][key].get("hardware", key)
+        station = node.get("hardware", hardware.rsplit("/", 1)[-1])
+        core.check(
+            stations.setdefault(station, hardware) == hardware,
+            "Different kits share station " + station,
+        )
+        node["hardware"] = station
+    doc["factors"] = compiled.get("factors", {})
+    return doc
+
+
+def _plan(folder, req, trace, compiled):
     from hksop.drawing import plan
 
     for port, values in trace["vectors"].items():
@@ -49,9 +70,10 @@ def _plan(folder, req, trace):
     )
     scene.require(root is not None, "Attach a verified HKSOP-Library or set HKSOP_LIBRARY")
     revision, index, _ = library.read(root)
-    model = scene.resolve(req["document"], req["placement"], index)
+    doc = _physical_document(req["document"], compiled)
+    model = scene.resolve(doc, req["placement"], index)
     model["library_revision"] = revision
-    binding.check(model, req["document"], trace, index)
+    binding.check(model, doc, trace, index)
     from hksop.cad import solids
 
     with solids.kernel():
@@ -64,6 +86,10 @@ def _plan(folder, req, trace):
 def _assembly(folder, model, parts, shapes):
     from hksop.cad import solids
 
+    surface_kits = [r["id"] for r in model["stations"] if r.get("projection_only")]
+    scene.require(
+        not surface_kits, "Open STEP surfaces support projection only at " + ", ".join(surface_kits)
+    )
     board = model["board"]
     with solids.kernel():
         plate = solids.board(board)
@@ -125,10 +151,13 @@ def build(request, folder):
         stages.append(row)
         try:
             if stage == "logic":
-                evidence, trace = _logic(folder, req)
+                evidence, trace, compiled = _logic(folder, req)
                 row.update(evidence)
             elif stage == "plan":
-                model, parts, shapes = _plan(folder, req, trace)
+                model, parts, shapes = _plan(folder, req, trace, compiled)
+                surface_kits = [r["id"] for r in model["stations"] if r.get("projection_only")]
+                if surface_kits:
+                    row["projection_only"] = surface_kits
                 row.update(
                     library_revision=model["library_revision"],
                     stations=len(model["stations"]),

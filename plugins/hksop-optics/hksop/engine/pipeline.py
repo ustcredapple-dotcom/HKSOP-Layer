@@ -5,7 +5,7 @@ from fractions import Fraction as Q
 from hksop.language import core
 from hksop.language.compiler import compose
 from hksop.language.core import check
-from hksop.library import aom, models
+from hksop.library import aom, kits, models
 from hksop.library.models import MODELS
 
 
@@ -118,12 +118,15 @@ def compile_case(doc, model_ids=(), catalogs=(), standards=()):
     validate_observations(compiled)
     optical_ports(compiled)
     validate_rf_maps(compiled)
+    aperture_checks = []
     # Inspect the full allowed interval before using a fixed law for all settings.
     factors = compiled.get("factors", {})
     for name, entry in compiled.get("meta", {}).get("resolution", {}).get("bindings", {}).items():
         if entry["op"] not in models.OPS or entry["op"] == "bench_aom_rf":
             continue
         m = dict(compiled["maps"][name], **entry)
+        if entry["op"] == "bench_kit":
+            aperture_checks.extend(kits.aperture(m))
         for key in ("eta", "reflectance", "length", "rf", "focal"):
             term = m["params"].get(key)
             if not isinstance(term, str) or not term.startswith("@"):
@@ -144,6 +147,9 @@ def compile_case(doc, model_ids=(), catalogs=(), standards=()):
                 )
             else:
                 check(min(domain) >= 0, "negative length or RF")
+    if aperture_checks:
+        compiled.setdefault("constraints", []).extend(aperture_checks)
+        core.validate(compiled, resolved=True)
     return compiled
 
 

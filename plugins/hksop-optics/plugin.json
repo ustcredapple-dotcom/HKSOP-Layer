@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "hksop-optics",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Design and verify optical systems from input vectors, output requirements and constraints. Draw logic, project HKSOP kits onto a breadboard, then assemble and verify STEP geometry.",
   "extensions": {
     "com.openai": {

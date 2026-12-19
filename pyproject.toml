@@ -26,7 +26,7 @@ include = ["hksop*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-hksop = ["library/lbtek.json", "examples/*.json", "realization/*.json", "standards/*.md", "standards/engineering/*.md"]
+hksop = ["library/lbtek.json", "library/standard_kits.json", "examples/*.json", "realization/*.json", "standards/*.md", "standards/engineering/*.md"]
 
 [tool.setuptools.dynamic]
 version = {attr = "hksop.__version__"}

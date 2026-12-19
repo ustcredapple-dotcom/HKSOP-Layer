@@ -15,7 +15,7 @@ from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.engine.tuning import tune
 from hksop.language import core
-from hksop.library import catalog, models
+from hksop.library import catalog, kits, models
 
 
 # Every port is declared once. The same contract is checked for non-MCP callers.
@@ -96,12 +96,19 @@ PARAMS = {
     "subdocument": field("object", "Complete replacement graph with the same ordered boundary."),
     "bindings": field("object", "Explicit shared-factor or internal channel IDs."),
     "ids": array("string", "Sibling mapping IDs."),
-    "values": field("object", "New design, installation or control settings, keyed by factor ID."),
+    "values": field(
+        "object",
+        "Factor settings, or input vector fields for kit_map. The default ray is centered.",
+    ),
     "expected_rev": field("string", "Reject edits to an unexpected revision."),
     "rev": field("string", "Revision to restore from this design's history."),
     "name": field("string", "New map name or example identifier."),
     "kind": field("string", "Catalog kind, e.g. mirror, mount, lens, hwp, pbs, coupler or aom."),
     "field": field("string", "Vector component, e.g. da, power, s1, freqShift."),
+    "optics": field(
+        "object",
+        "Kit settings. Optional center_um, beam_radius_um, trim_urad, eta and reflectance.",
+    ),
     "sku": field("string", "Exact catalog model."),
     "wavelength_nm": field(
         ["number", "null"], "Optical wavelength in nm. Null for a mechanical mount."
@@ -128,6 +135,7 @@ PARAMS = {
 
 # Operation effects are distinct from the numeric laws that implement them.
 _EFFECTS = {
+    "kit": ("da power s1 s2 s3", "kit"),
     "space": ("dx dh qRe", ""),
     "lens": ("da db qRe qIm", "lens"),
     "mirror": ("dx dh da db", "mirror"),
@@ -164,7 +172,9 @@ def _query(r):
                     model=model.ID,
                     changes=changes,
                     kinds=kinds.split(),
-                    candidates={k: catalog.select(k, nm) for k in kinds.split()}
+                    candidates={"kit": [r["sku"] for r in kits.select({})]}
+                    if key == "kit"
+                    else {k: catalog.select(k, nm) for k in kinds.split()}
                     if nm is not None
                     else {},
                 )
@@ -176,6 +186,12 @@ def _parts(r):
     args = {k: v for k, v in r.items() if k != "filters"}
     filters = r.get("filters", {})
     core.check(not filters.keys() & {"kind", "sku", "wavelength_nm"}, "reserved filter")
+    if r["kind"] == "kit":
+        core.check(r["wavelength_nm"] is None, "Use null wavelength for mechanical kit poses")
+        if "sku" in r:
+            return kits.check_part(r["sku"], filters)
+        rows = kits.select(filters)
+        return dict(candidates=rows, matched=len(rows), scope="nominal kit poses only")
     if "sku" in r:
         return catalog.check_part(**args, **filters)
     index = catalog.catalog()
@@ -186,6 +202,10 @@ def _parts(r):
 def _bind(r):
     args = dict(r)
     kind = args.pop("kind")
+    if kind == "kit":
+        core.check(args.pop("wavelength_nm", None) is None, "Use null wavelength for kits")
+        core.keys(args, "sku maps", "instance")
+        return kits.bind(**args)
     if kind == "lens":
         core.keys(args, "sku maps wavelength_nm", "instance")
         return catalog.native_lens(**args)
@@ -194,6 +214,12 @@ def _bind(r):
         "use lens or mount with null wavelength",
     )
     return catalog.native_mount(**args)
+
+
+def _kit_map(r):
+    result = kits.kit_map(r)
+    result["trace"] = evaluate(_compile(result["request"]))
+    return result
 
 
 def _compile(r):
@@ -244,8 +270,14 @@ TOOLS = {
         "field wavelength_nm",
         _query,
     ),
+    "kit_map": Tool(
+        "Get a standard kit pose, a layout node and a ready-to-trace HKSOP/0.7 request. Use select kind kit for IDs.",
+        "sku",
+        "instance values optics",
+        _kit_map,
+    ),
     "select": Tool(
-        "Find sourced LBTEK candidates. Candidates require physical verification.",
+        "Find standard HKSOP assemblies (kind kit, null wavelength) or LBTEK candidates. Verify physical fit.",
         "kind wavelength_nm",
         "filters",
         _parts,
@@ -257,7 +289,7 @@ TOOLS = {
         _parts,
     ),
     "bind": Tool(
-        "Bind one lens or mount to one or more optical mappings.",
+        "Bind one lens, mount or kit pose to one or more optical mappings.",
         "kind sku maps",
         "wavelength_nm instance axis turns limit_urad",
         _bind,

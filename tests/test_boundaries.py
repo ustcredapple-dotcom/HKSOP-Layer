@@ -36,7 +36,7 @@ PEERS = {
     "storage.profiles": {"storage.local"},
     "storage.library": {"storage.local"},
     "language.compiler": {"language.core"},
-    "library.models": {"library.aom"},
+    "library.models": {"library.aom", "library.kits"},
     "language.tuning": {"language.core"},
     "engine.pipeline": set(),
     "engine.point": {"engine.pipeline"},

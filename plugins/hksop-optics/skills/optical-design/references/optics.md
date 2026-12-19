@@ -87,6 +87,8 @@ Use `models=["ray1@2"]` for this document. The two `bind` requests below supply 
 
 Pass the two returned component libraries in `catalogs`. Leave bound parameters and `hardware` unset. For bench maps keep `params.fields`. Use one instance with all map IDs for repeated passes, separate instances and factor IDs for independent controls.
 
-The mount binds one screw axis. Check its mirror optic separately, e.g. `BDM1-UVA`. Kungshu `LOUC1-DR` and `LOUC1-LL` use LBTEK `MT-AM1S5` reference data, `LOUC2-DL` uses `MT-AM2S5`. At 0.40° per turn the example gives 6.981 µrad mechanical tilt, 13.963 µrad reflected deflection and 1.396 µm offset at the lens. With nominal f = 100 mm, output slope is zero. The focal length is specified at 587.6 nm. Verify dispersion at the operating wavelength.
+The mount binds one screw axis. Check its mirror optic separately, e.g. `BDM1-UVA`. For the generic mount proxy only, Kungshu `LOUC1-DR` and `LOUC1-LL` use LBTEK `MT-AM1S5` reference data, `LOUC2-DL` uses `MT-AM2S5`. At 0.40° per turn the example gives 6.981 µrad mechanical tilt, 13.963 µrad reflected deflection and 1.396 µm offset at the lens. With nominal f = 100 mm, output slope is zero. The focal length is specified at 587.6 nm. Verify dispersion at the operating wavelength.
 
 These laws assume paraxial rays and ideal polarization optics. Verify clear apertures, mounting geometry, actual losses, fiber mode overlap, reverse isolation, actuator calibration, backlash and lock drift separately. A nominal solution or local Jacobian cannot certify these quantities or authorize manufacture.
+
+See [standard kit maps](kits.md) for the installed LL on UMA1. Use the kit datum and supply the mechanical trim directly in µrad.

@@ -63,7 +63,15 @@ def load(scene, root, cad):
     for row in scene["stations"]:
         name = row["id"]
         path = asset_path(root, row["asset"])
-        shape = cad.load_step(path, row["matrix"])
+        if row.get("kit_map"):
+            # Retain every face of a hash-verified assembly for its orthographic
+            # projection. Splitting into solids would discard an open housing.
+            shape, closed = cad.load_projection(path, row["matrix"])
+            if not closed:
+                require(row["optical"] is None, "Open housing cannot be split into optical solids")
+                row["projection_only"] = True
+        else:
+            shape = cad.load_step(path, row["matrix"])
         holes = cad.mounting_holes(shape)
         for pt in row["holes_mm"]:
             require(
@@ -76,7 +84,8 @@ def load(scene, root, cad):
         row["verified_mounts"] = len(row["holes_mm"])
         for role, piece in _split(shape, row, cad).items():
             key = name + "." + role
-            shapes[key] = piece
+            if not row.get("projection_only"):
+                shapes[key] = piece
             mesh = cad.triangles(piece)
             x0, y0, z0, x1, y1, z1 = _bounds(mesh)
             core.check(

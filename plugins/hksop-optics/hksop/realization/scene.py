@@ -4,11 +4,12 @@ import math
 from collections import defaultdict
 
 from hksop.language import core
-from hksop.library import records
+from hksop.library import kits, records
 
 # Only operations with a defined, nominal world-space ray law are eligible.
 _KINDS = {
     "mirror": {"mirror"},
+    "kit": {"aperture", "filter", "mirror"},
     "pbs": {"beamsplitter"},
     "lens": {"lens", "lens_filter"},
     "hwp": {"waveplate"},
@@ -153,6 +154,113 @@ def _kit(key, spec, index, blocked):
     )
 
 
+def _kit_axes(row, mapping, doc, physics, incoming):
+    """Register one fixed assembly pose and rotate its signed ray basis about the post."""
+    key = row["id"]
+    params = mapping.get("params", {})
+    sku = params.get("kit")
+    require(mapping["op"] == "bench_kit" and sku, "Missing explicit kit pose at " + key)
+    part = kits.get(sku)
+    kinds = {"XYC1": "aperture", "FM01": "mirror", "AC": "filter", "LL-UMA1": "filter"}
+    core.check(
+        physics.get("kit_map") == part["sku"] == sku
+        and part["kind"] == "kit"
+        and row["kind"] == kinds[part["family"]]
+        and row["revision"] == part["revision"],
+        "Kit identity or revision mismatch at " + key,
+    )
+    core.check(row["asset"]["sha256"] == part["step_sha256"], "Kit STEP mismatch at " + key)
+
+    def at_point(value):
+        if isinstance(value, str) and value.startswith("@"):
+            value = doc["factors"][value[1:]]["value"]
+        return core.number(value)
+
+    center = params.get("center_um", [0, 0])
+    require(
+        isinstance(center, list)
+        and len(center) == 2
+        and not any(at_point(v) for v in center)
+        and not at_point(params.get("trim_urad", 0)),
+        "Nonzero kit center or trim needs an explicit mechanical pose at " + key,
+    )
+    core.check(
+        float(core.number(params.get("beam_radius_um", 0)) / 1000) <= row["radius_mm"],
+        "Physical beam smaller than graph beam at " + key,
+    )
+    data = row["interface"]
+
+    def xy(offset):
+        return [number(offset["xMm"]), number(offset["yMm"])]
+
+    datum = xy(data["opticalCenterMm"]) + [number(data["opticalAxisHeightMm"])]
+    core.check(math.dist(datum, vector(part["datum_mm"], 3)) < _EPS, "Kit datum mismatch at " + key)
+    holes = sorted(xy(o) for o in data["mountingHoleOffsetsMm"])
+    expected = sorted(vector(pt, 2) for pt in part["holes_mm"])
+    core.check(
+        len(holes) == len(expected)
+        and all(math.dist(a, b) < _EPS for a, b in zip(holes, expected)),
+        "Kit mounting pattern mismatch at " + key,
+    )
+    normal, diameter = part["normal"], part["aperture_mm"]
+    # Optional redundant interface fields cannot override the registered geometry.
+    active = normal is not None
+    registered = dict(
+        nominalNormal=normal,
+        referenceApertureMm=diameter,
+        incidentDirection=part["incident"],
+        activePlaneCenterMm=part["datum_mm"] if active else None,
+        bypassPointMm=None if active else part["datum_mm"],
+        nominalHousingRadiusLowerBoundMm=part.get("housing_radius_mm"),
+        parkedMirrorCenterMm=part.get("parked_center_mm"),
+        presetDeg=part.get("preset_deg"),
+        baseDeg=part.get("base_deg"),
+    )
+    core.check(
+        data.get("active", active) is active
+        and all(
+            core.dumps(data[k]) == core.dumps(registered[k])
+            for k in data.keys() & registered.keys()
+        ),
+        "Kit surface registration mismatch at " + key,
+    )
+    for field, offset in (("opticalFrontNormalDeg", 0), ("opticalSurfaceAngleDeg", 90)):
+        if field in data:
+            axis = turn(1, 0, number(data[field]) + offset) + [0]
+            core.check(
+                active and math.dist(axis, vector(normal, 3)) < 1e-7,
+                "Kit surface angle mismatch at " + key,
+            )
+    for hole in data["mountingHoleOffsetsMm"]:
+        if "boreDiameterMm" in hole:
+            core.check(hole["boreDiameterMm"] == part["bore_mm"], "Kit bore mismatch at " + key)
+
+    def world(direction):
+        x, y, z = vector(direction, 3)
+        return turn(x, y, row["yaw_deg"]) + [z]
+
+    incident = world(part["incident"])
+    core.check(math.dist(incident, incoming) < 1e-7, "Wrong kit incident direction at " + key)
+    if "housing_radius_mm" in part:
+        core.check(
+            row["radius_mm"] <= number(part["housing_radius_mm"]),
+            "Beam exceeds housing clearance at " + key,
+        )
+    if normal is None:
+        require(row["optical"] is None, "Parked mirror cannot exempt optical material at " + key)
+    else:
+        cosine = -sum(a * b for a, b in zip(world(normal), incoming))
+        clear = number(diameter) / 2
+        if row["optical"]:
+            clear = min(clear, row["optical"]["clear_radius_mm"])
+        core.check(clear * cosine >= row["radius_mm"], "Insufficient projected aperture at " + key)
+    # model.emit assigns ports in kit order. Never sort their names or graph vector IDs.
+    row["kit_map"] = sku
+    row["incident"] = incident
+    row["directions"] = {port: world(axis) for port, axis in part["directions"].items()}
+    return list(row["directions"].values())
+
+
 def _directions(row, op, incoming):
     data = row["interface"]
     if op not in ("mirror", "pbs", "sampler"):
@@ -251,7 +359,9 @@ def resolve(doc, setup, index):
         key = m.get("hardware") or name
         require(key in stations, "Bind a physical kit for " + str(key))
         row = stations[key]
-        allowed = index[row["record"]]["physics"].get("candidate_operations", [])
+        physics = index[row["record"]]["physics"]
+        allowed = physics.get("candidate_operations", [])
+        require("kit_map" not in physics or op == "kit", "Use bench_kit for " + key)
         require(not allowed or m["op"] in allowed, f"Operation {m['op']} not listed for {key}")
         core.check(row["kind"] in _KINDS[op], f"Incompatible kit for {name} ({op})")
         if op == "mirror":
@@ -279,7 +389,10 @@ def resolve(doc, setup, index):
                     row["optical"]["clear_radius_mm"] >= radius, "Beam exceeds " + key + " aperture"
                 )
         row["maps"].append(name)
-        axes = _directions(row, op, axis)
+        if op == "kit":
+            axes = _kit_axes(row, m, doc, physics, axis)
+        else:
+            axes = _directions(row, op, axis)
         core.check(len(axes) == len(m["out"]), "Unsupported physical port count")
         for k, u in zip(m["out"], axes):
             rays[k] = center, u

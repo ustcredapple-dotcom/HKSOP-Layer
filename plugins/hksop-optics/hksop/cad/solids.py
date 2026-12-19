@@ -121,7 +121,7 @@ def _closed(shape):
     )
 
 
-def load_step(path: Path, matrix):
+def load_projection(path: Path, matrix):
     """Load every transfer root; compose world placement with existing locations."""
     loc = _placement(matrix)
     if not path.is_file():
@@ -137,9 +137,15 @@ def load_step(path: Path, matrix):
         shape = reader.OneShape()
     if shape.IsNull() or not TopExp_Explorer(shape, TopAbs_FACE).More():
         raise ValueError("STEP contains no surfaces")
-    if not _closed(shape):
+    return shape.Moved(loc), _closed(shape)
+
+
+def load_step(path: Path, matrix):
+    """Only return complete solids for analysis and assembly."""
+    shape, closed = load_projection(path, matrix)
+    if not closed:
         raise RuntimeError("Incomplete STEP: non-solid faces or open shells")
-    return shape.Moved(loc)
+    return shape
 
 
 def transform(shape, matrix):
