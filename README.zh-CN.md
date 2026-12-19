@@ -156,11 +156,13 @@ print(answer["tried"][-1]["witness"])
 
 ## 器件库与规范
 
-内置 [4 组标准套件、11 种姿态](plugins/hksop-optics/skills/optical-design/references/kits.md)，包括 XYC1 居中孔座、FM01 翻转镜、MT-FLF1S 预调架和工术 LL 多功能板组合。`kit_map` 返回可直接追迹的 HKSOP/0.7 文档、安装基准和布局节点。
+内置[21 种光学姿态和 2 项机械支承记录](plugins/hksop-optics/skills/optical-design/references/kits.md)。`kit_map` 返回可追迹的 HKSOP/0.7 文档和布局节点，`support_map` 返回机械安装面及孔位。VB6-F45 用两只 VB6-R4、竖直面包板和 45° 镜架，将 +X 入光折向 −Z。
 
 ```sh
 echo '{"kind":"kit","wavelength_nm":null}' | hksop select
 echo '{"sku":"LL-UMA1-N13"}' | hksop kit_map
+echo '{"sku":"VB6-F45"}' | hksop kit_map
+echo '{"sku":"VB6-R4"}' | hksop support_map
 ```
 
 光学目录随插件安装。真实 STEP、加工图、安装接口和套件 BOM 通过独立的私有器件库接入。团队按用途设定基础顺序，个人偏好单独保存在宿主侧。首次使用由 AI 主动了解取舍，第二次只补缺项，日后出现明确变化再更新。插件不会扫描其他对话。

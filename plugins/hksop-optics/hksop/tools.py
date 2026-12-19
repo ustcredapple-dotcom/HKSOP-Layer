@@ -16,7 +16,7 @@ from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.engine.tuning import tune
 from hksop.language import core
-from hksop.library import catalog, kits, models
+from hksop.library import catalog, kits, models, supports
 
 
 # Every port is declared once. The same contract is checked for non-MCP callers.
@@ -191,6 +191,15 @@ def _parts(r):
     args = {k: v for k, v in r.items() if k not in ("filters", "aperture")}
     filters = r.get("filters", {})
     core.check(not filters.keys() & {"kind", "sku", "wavelength_nm"}, "reserved filter")
+    if r["kind"] == "support":
+        core.check(
+            r["wavelength_nm"] is None and "aperture" not in r,
+            "Supports have no optical specification",
+        )
+        if "sku" in r:
+            return supports.check_part(r["sku"], filters)
+        rows = supports.select(filters)
+        return dict(candidates=rows, matched=len(rows), scope="mechanical interfaces only")
     if r["kind"] == "kit":
         core.check("aperture" not in r, "Use kit_map for installed kit apertures")
         core.check(r["wavelength_nm"] is None, "Use null wavelength for mechanical kit poses")
@@ -294,6 +303,18 @@ TOOLS = {
         "field wavelength_nm",
         _query,
     ),
+    "piezo_target": Tool(
+        "Get relative A/B/C contact displacements for OBJ-P3 from z_um, rx_deg and ry_deg in values.",
+        "sku values",
+        "",
+        kits.piezo_target,
+    ),
+    "support_map": Tool(
+        "Map mechanical mounting faces, active holes and spare positions. Use select kind support for IDs.",
+        "sku",
+        "instance values",
+        supports.support_map,
+    ),
     "kit_map": Tool(
         "Get a standard kit pose, a layout node and a ready-to-trace HKSOP/0.7 request. Use select kind kit for IDs.",
         "sku",
@@ -301,7 +322,7 @@ TOOLS = {
         _kit_map,
     ),
     "select": Tool(
-        "Find standard HKSOP assemblies (kind kit, null wavelength) or LBTEK candidates. Verify physical fit.",
+        "Find standard HKSOP assemblies (kind kit or support, null wavelength) or LBTEK candidates. Verify physical fit.",
         "kind wavelength_nm",
         "filters aperture",
         _parts,

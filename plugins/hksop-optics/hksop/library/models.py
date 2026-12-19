@@ -33,7 +33,22 @@ _STOKES = ("power", "s1", "s2", "s3")
 _PAIRS = (("dx", "da"), ("dh", "db"), ("qRe", "qIm"))
 # Additional mandatory and optional keys, beyond fields and scalar eta.
 _KEYS = {
-    "kit": ({"kit"}, {"step_sha256", "reflectance", "trim_urad", "center_um", "beam_radius_um"}),
+    "kit": (
+        {"kit"},
+        {
+            "step_sha256",
+            "reflectance",
+            "trim_urad",
+            "center_um",
+            "beam_radius_um",
+            "axis",
+            "retardance_deg",
+            "hwp",
+            "qwp",
+            "order",
+            "focal",
+        },
+    ),
     "space": ({"length"}, set()),
     "lens": ({"focal"}, set()),
     "mirror": (set(), {"turn", "tilt", "sign", "sign_y"}),
@@ -54,6 +69,7 @@ _PARAM_UNITS = {
     "length": "mm",
     "focal": "mm",
     "axis": "deg",
+    "retardance_deg": "deg",
     "hwp": "deg",
     "qwp": "deg",
 }
@@ -225,7 +241,29 @@ def validate_params(m, factors=None):
                 type(r) in (int, Q) and r >= 0,
                 "invalid nominal beam radius",
             )
-        _require(row["normal"] is not None or "eta" not in p, "parked mirror is bypassed")
+        if not row["directions"] or row["normal"] is None:
+            _require("eta" not in p, "No throughput for a terminal or bypass")
+        family = row["family"]
+        optical = p.keys() & {"axis", "retardance_deg", "hwp", "qwp", "order", "focal"}
+        if family == "ND" and "power" in names:
+            _require("eta" in p, "Supply calibrated ND transmission")
+        if family == "PEM" and "s1" in names:
+            _require(
+                optical == {"axis", "retardance_deg"},
+                "PEM requires axis and instantaneous retardance",
+            )
+        elif family == "WPC2" and "s1" in names:
+            _require(
+                optical == {"hwp", "qwp", "order"} and p["order"] in ("QWP_HWP", "HWP_QWP"),
+                "Specify both plate axes and traversal order",
+            )
+        elif family == "OBJ-P3":
+            _require(
+                optical <= {"focal"} and ("qRe" not in names or "focal" in p),
+                "Provide objective focal length for q propagation",
+            )
+        else:
+            _require(not optical, "Unsupported optical parameters for this kit")
     if op == "aom_rf":
         return aom.validate(p, factors, working_point=factors is not None)
     for k in p.keys() & _PARAM_UNITS.keys():
@@ -286,6 +324,19 @@ def _plate(d, plate, axis):
         d["s3"] = ["-", ["*", c, b], ["*", s, a]]
 
 
+def _retard(d, axis, phase):
+    """Rotate the Stokes vector with the same slow-axis sign as the QWP model."""
+    a, b, h = (d[k] for k in _STOKES[1:])
+    c, s = _angles(axis, 2)
+    u, v = _angles(phase, 1)
+    along = ["+", ["*", c, a], ["*", s, b]]
+    across = ["-", ["*", c, b], ["*", s, a]]
+    turned = ["-", ["*", u, across], ["*", v, h]]
+    d["s1"] = ["-", ["*", c, along], ["*", s, turned]]
+    d["s2"] = ["+", ["*", s, along], ["*", c, turned]]
+    d["s3"] = ["+", ["*", v, across], ["*", u, h]]
+
+
 def _analyze(d, c, s):
     """Ideal linear analyzer projected onto Stokes axis (c,s,0)."""
     projection = ["+", ["*", c, d["s1"]], ["*", s, d["s2"]]]
@@ -344,6 +395,13 @@ def emit(m):
         d = {k: src + "." + k for k in p["fields"]}
         eta = p.get("eta", 1)
         if kit is not None:
+            if kit["family"] == "PEM" and "s1" in d:
+                _retard(d, p["axis"], p["retardance_deg"])
+            elif kit["family"] == "WPC2" and "s1" in d:
+                for plate in p["order"].lower().split("_"):
+                    _plate(d, plate, p[plate])
+            elif kit["family"] == "OBJ-P3" and "focal" in p:
+                _ray(d, "lens", p)
             # Deviations are relative to the nominal unrolled axis of each output.
             # The installed yaw already determines that axis. Only the incremental
             # mechanical trim changes the reflected slope.

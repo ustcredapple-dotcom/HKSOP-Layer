@@ -9,7 +9,7 @@ from hksop.library import kits, records
 # Only operations with a defined, nominal world-space ray law are eligible.
 _KINDS = {
     "mirror": {"mirror"},
-    "kit": {"aperture", "filter", "mirror"},
+    "kit": {"aperture", "filter", "mirror", "modulator", "terminal", "beamsplitter"},
     "pbs": {"beamsplitter"},
     "lens": {"lens", "lens_filter"},
     "hwp": {"waveplate"},
@@ -161,7 +161,22 @@ def _kit_axes(row, mapping, doc, physics, incoming):
     sku = params.get("kit")
     require(mapping["op"] == "bench_kit" and sku, "Missing explicit kit pose at " + key)
     part = kits.get(sku)
-    kinds = {"XYC1": "aperture", "FM01": "mirror", "AC": "filter", "LL-UMA1": "filter"}
+    require(
+        "mount_face" not in part,
+        "Side or underside mounting requires an explicit support assembly at " + key,
+    )
+    kinds = {
+        "VB6": "mirror",
+        "DMT": "beamsplitter",
+        "ND": "filter",
+        "PEM": "modulator",
+        "CH": "modulator",
+        "CT20": "terminal",
+        "XYC1": "aperture",
+        "FM01": "mirror",
+        "AC": "filter",
+        "LL-UMA1": "filter",
+    }
     core.check(
         physics.get("kit_map") == part["sku"] == sku
         and part["kind"] == "kit"
@@ -209,6 +224,7 @@ def _kit_axes(row, mapping, doc, physics, incoming):
         nominalNormal=normal,
         referenceApertureMm=diameter,
         incidentDirection=part["incident"],
+        incidentUnitVector=part["incident"],
         activePlaneCenterMm=part["datum_mm"] if active else None,
         bypassPointMm=None if active else part["datum_mm"],
         nominalHousingRadiusLowerBoundMm=part.get("housing_radius_mm"),

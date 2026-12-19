@@ -64,7 +64,8 @@ def inputs(mapping, vector, factors, *, fallback=None, angle=None, clear_mm=None
         housing = kit.get("housing_radius_mm")
         if kit["normal"] is not None:
             angle = incidence(kit["normal"], kit["incident"])
-            widths.append(float(kit["aperture_mm"]))
+            if kit["aperture_mm"] is not None:
+                widths.append(float(kit["aperture_mm"]))
         else:
             angle = 0
     if angle is not None and declared is not None:

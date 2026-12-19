@@ -154,11 +154,13 @@ print(answer["tried"][-1]["witness"])
 
 ## Library and standards
 
-The [four standard kit families](plugins/hksop-optics/skills/optical-design/references/kits.md) include 11 poses for XYC1, FM01, MT-FLF1S and LOUC1-LL on UMA1. Use `kit_map` for a runnable HKSOP/0.7 graph, mounting datums and a layout node.
+The [kit library](plugins/hksop-optics/skills/optical-design/references/kits.md) provides 21 optical poses and two mechanical records. Use `kit_map` for an HKSOP/0.7 graph and `support_map` for mounting faces. The VB6-F45 assembly uses two VB6-R4 brackets, a vertical board and a 45° mirror to turn +X into −Z.
 
 ```sh
 echo '{"kind":"kit","wavelength_nm":null}' | hksop select
 echo '{"sku":"LL-UMA1-N13"}' | hksop kit_map
+echo '{"sku":"VB6-F45"}' | hksop kit_map
+echo '{"sku":"VB6-R4"}' | hksop support_map
 ```
 
 The plugin includes the optical catalog. Attach a separate library for STEP models, drawings, mounting interfaces and kit BOMs. Teams can set priorities by use case. Personal preferences stay in the host account. Agents ask about trade-offs during the first one or two design conversations and capture later changes without reading past chats.

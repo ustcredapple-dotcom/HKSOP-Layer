@@ -15,8 +15,8 @@ def pose(sku, **options):
 class StandardKits(unittest.TestCase):
     def test_every_pose_is_selectable_bindable_and_placeable(self):
         rows = run("select", {"kind": "kit", "wavelength_nm": None})["candidates"]
-        self.assertEqual(len(rows), 11)
-        self.assertEqual(len({r["step_sha256"] for r in rows}), 11)
+        self.assertEqual(len(rows), 21)
+        self.assertEqual(len({r["step_sha256"] for r in rows}), 21)
         item = next(r for r in run("query", {})["operations"] if r["operation"] == "bench_kit")
         self.assertEqual(set(item["candidates"]["kit"]), {r["sku"] for r in rows})
         for row in rows:
@@ -41,11 +41,16 @@ class StandardKits(unittest.TestCase):
                 n = result["layout_node"]
                 plan = run(
                     "layout",
-                    dict(board_mm=[150, 150], nodes=[dict(n, center_mm=[75, 75])], edges=[]),
+                    dict(board_mm=[400, 400], nodes=[dict(n, center_mm=[200, 200])], edges=[]),
                 )
                 self.assertEqual(plan["state"], "pass")
                 ax, post = (n["ports"][p]["offset_mm"] for p in ("axis", "post"))
-                self.assertEqual([x - y for x, y in zip(ax, post)], row["datum_mm"][:2])
+                root = row.get("post_mm", row.get("mount_center_mm", [0, 0]))
+                self.assertEqual(
+                    [x - y + u for x, y, u in zip(ax, post, root)], row["datum_mm"][:2]
+                )
+                if row["family"] not in {"XYC1", "FM01", "LL-UMA1", "AC"}:
+                    continue
                 self.assertEqual(row["datum_mm"][2], Q(125, 2))
                 self.assertEqual(
                     {tuple(h) for h in row["holes_mm"]},

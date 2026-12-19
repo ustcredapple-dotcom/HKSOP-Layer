@@ -573,6 +573,747 @@
       "base_deg": -90,
       "step_sha256": "315af2754545178a8fc08fb945e0234de962bd465fc1643b50e72cd33ca0b7f1",
       "revision": "R1"
+    },
+    "CT20": {
+      "family": "CT20",
+      "assembly": [
+        "H37.5",
+        "CT20C_L",
+        "Standa 10BD02"
+      ],
+      "datum_mm": [
+        -18.3,
+        0,
+        62.5
+      ],
+      "incident": [
+        1,
+        0,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "bounds_mm": [
+        -21.6,
+        -17.5,
+        -0.0,
+        19.7,
+        17.5,
+        75.0
+      ],
+      "holes_mm": [
+        [
+          -12.5,
+          -12.5
+        ],
+        [
+          -12.5,
+          12.5
+        ],
+        [
+          12.5,
+          -12.5
+        ],
+        [
+          12.5,
+          12.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": 20,
+      "preset_deg": null,
+      "base_deg": null,
+      "step_sha256": "7408a97cf912ff054f49de2d6582252949048d74db77cdc848bb1d5abffda5d0",
+      "revision": "M2",
+      "inlet_mm": 20
+    },
+    "ND": {
+      "family": "ND",
+      "assembly": [
+        "H37.5",
+        "ND09_Adapter",
+        "NDFR-100C-4M-A"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        62.5
+      ],
+      "incident": [
+        1,
+        0,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "bounds_mm": [
+        -6.3,
+        -92.133192,
+        -0.0,
+        42.5,
+        22.133192,
+        119.633202
+      ],
+      "holes_mm": [
+        [
+          12.5,
+          -37.5
+        ],
+        [
+          12.5,
+          -12.5
+        ],
+        [
+          37.5,
+          -37.5
+        ],
+        [
+          37.5,
+          -12.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": 18,
+      "preset_deg": null,
+      "base_deg": null,
+      "step_sha256": "6496365b38cefa22603b4e2811b187e45409130b7fd5e16bd1790f7b793be0ad",
+      "revision": "M2",
+      "post_mm": [
+        25,
+        -25
+      ],
+      "wheel_axis_mm": [
+        1,
+        -35,
+        62.5
+      ],
+      "wavelength_range_nm": [
+        350,
+        700
+      ],
+      "density_range_od": [
+        0,
+        4
+      ],
+      "review_rotation_deg": [
+        -70.099,
+        160.099
+      ]
+    },
+    "PEM": {
+      "family": "PEM",
+      "assembly": [
+        "H12.5",
+        "PEM_B1",
+        "II/FS50 envelope"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        62.5
+      ],
+      "incident": [
+        1,
+        0,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "bounds_mm": [
+        -17.5,
+        -109.0,
+        -0.0,
+        22.0448,
+        41.5,
+        104.5
+      ],
+      "holes_mm": [
+        [
+          -12.5,
+          -12.5
+        ],
+        [
+          -12.5,
+          12.5
+        ],
+        [
+          12.5,
+          -12.5
+        ],
+        [
+          12.5,
+          12.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": 12,
+      "preset_deg": null,
+      "base_deg": null,
+      "step_sha256": "a863282e123312363f304b262a0d1a7275c7eaca872c486dcc63b4c0644e5625",
+      "revision": "M2",
+      "effective_diameter_mm": 22,
+      "reference_frequency_khz": 50
+    },
+    "DMT": {
+      "family": "DMT",
+      "assembly": [
+        "H37.5",
+        "DMT8 SQ25",
+        "CM-3TR",
+        "35.6 x 25.2 x 1.05 plate"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        62.5
+      ],
+      "incident": [
+        0,
+        1,
+        0
+      ],
+      "normal": [
+        0.7071067811865476,
+        -0.7071067811865476,
+        0.0
+      ],
+      "bounds_mm": [
+        -17.5,
+        -17.753406,
+        -0.0,
+        17.753406,
+        17.5,
+        75.1
+      ],
+      "holes_mm": [
+        [
+          -12.5,
+          -12.5
+        ],
+        [
+          -12.5,
+          12.5
+        ],
+        [
+          12.5,
+          -12.5
+        ],
+        [
+          12.5,
+          12.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": 20,
+      "preset_deg": null,
+      "base_deg": null,
+      "step_sha256": "a4a8e8b2f5d0accafc0801388179e4300dc36b2e65093ccc0d34f60e28766137",
+      "revision": "M2",
+      "adapter_mm": [
+        25,
+        25,
+        8
+      ],
+      "stop_height_mm": 3
+    },
+    "CH-OPEN": {
+      "family": "CH",
+      "assembly": [
+        "CH01",
+        "OCS100",
+        "OCB1F10"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        62.5
+      ],
+      "incident": [
+        1,
+        0,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "bounds_mm": [
+        -18.0,
+        -19.5,
+        -0.0,
+        52.0,
+        94.5,
+        132.1
+      ],
+      "holes_mm": [
+        [
+          12.5,
+          -12.5
+        ],
+        [
+          12.5,
+          12.5
+        ],
+        [
+          12.5,
+          62.5
+        ],
+        [
+          12.5,
+          87.5
+        ],
+        [
+          37.5,
+          -12.5
+        ],
+        [
+          37.5,
+          12.5
+        ],
+        [
+          37.5,
+          62.5
+        ],
+        [
+          37.5,
+          87.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": 12,
+      "preset_deg": 0,
+      "base_deg": null,
+      "step_sha256": "6e7b480ac1f62f53bfd9d6923b667caa5f59eb46fbd2807c2741989c496ead93",
+      "revision": "M2",
+      "slot_count": 10,
+      "frequency_hz": [
+        20,
+        1000
+      ],
+      "wheel_axis_mm": [
+        0,
+        37.5,
+        81.3
+      ]
+    },
+    "CH-CLOSED": {
+      "family": "CH",
+      "assembly": [
+        "CH01",
+        "OCS100",
+        "OCB1F10"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        62.5
+      ],
+      "incident": [
+        1,
+        0,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ],
+      "bounds_mm": [
+        -18.0,
+        -19.5,
+        -0.0,
+        52.0,
+        94.5,
+        132.1
+      ],
+      "holes_mm": [
+        [
+          12.5,
+          -12.5
+        ],
+        [
+          12.5,
+          12.5
+        ],
+        [
+          12.5,
+          62.5
+        ],
+        [
+          12.5,
+          87.5
+        ],
+        [
+          37.5,
+          -12.5
+        ],
+        [
+          37.5,
+          12.5
+        ],
+        [
+          37.5,
+          62.5
+        ],
+        [
+          37.5,
+          87.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": 12,
+      "preset_deg": 18,
+      "base_deg": null,
+      "step_sha256": "61d2c1e02a9d0e48f29be451b127ac5864f960283ea5be52ed0a32c1020c4adf",
+      "revision": "M2",
+      "slot_count": 10,
+      "frequency_hz": [
+        20,
+        1000
+      ],
+      "wheel_axis_mm": [
+        0,
+        37.5,
+        81.3
+      ]
+    },
+    "CH-OUT": {
+      "family": "CH",
+      "assembly": [
+        "CH01"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        62.5
+      ],
+      "incident": [
+        1,
+        0,
+        0
+      ],
+      "normal": null,
+      "bounds_mm": [
+        -18.0,
+        -19.5,
+        -0.0,
+        52.0,
+        94.5,
+        13.0
+      ],
+      "holes_mm": [
+        [
+          12.5,
+          -12.5
+        ],
+        [
+          12.5,
+          12.5
+        ],
+        [
+          12.5,
+          62.5
+        ],
+        [
+          12.5,
+          87.5
+        ],
+        [
+          37.5,
+          -12.5
+        ],
+        [
+          37.5,
+          12.5
+        ],
+        [
+          37.5,
+          62.5
+        ],
+        [
+          37.5,
+          87.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": null,
+      "preset_deg": null,
+      "base_deg": null,
+      "step_sha256": "b3619ee7fbbed31181fa84289b174969b59d87fb14850912af609eea4d2cc5b4",
+      "revision": "M2",
+      "housing_radius_mm": 6
+    },
+    "WPC2-S4": {
+      "family": "WPC2",
+      "assembly": [
+        "25-S4 trimmed to 106.25",
+        "H50",
+        "WPC2-R2-C03",
+        "CRM-1AS x2"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        112.5
+      ],
+      "bounds_mm": [
+        -119.5,
+        -22.5,
+        56.25,
+        21,
+        22.5,
+        170.5
+      ],
+      "holes_mm": [
+        [
+          -112.5,
+          -12.5
+        ],
+        [
+          -112.5,
+          12.5
+        ],
+        [
+          -62.5,
+          -12.5
+        ],
+        [
+          -62.5,
+          12.5
+        ]
+      ],
+      "mount_face": "underside",
+      "mount_center_mm": [
+        -87.5,
+        0,
+        162.5
+      ],
+      "hole_plane": "XY",
+      "into_support": [
+        0,
+        0,
+        1
+      ],
+      "plate_z_mm": [
+        123.6,
+        101.4
+      ],
+      "aperture_mm": 23,
+      "step_sha256": "e9b4536d02590f9634d2d10063cc5eb4a172307a41fd6ac9c98828f85dd5309a",
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "incident": [
+        0,
+        0,
+        -1
+      ],
+      "bore_mm": 6.4,
+      "preset_deg": null,
+      "base_deg": null,
+      "revision": "R1"
+    },
+    "OBJ-P3": {
+      "family": "OBJ-P3",
+      "assembly": [
+        "H37.5",
+        "12.5 offset block",
+        "MT-AM2S3-E modified fixed plate",
+        "PTP09D x3",
+        "shoulder sleeve",
+        "backstop",
+        "keeper",
+        "reference objective"
+      ],
+      "datum_mm": [
+        0,
+        0,
+        45
+      ],
+      "bounds_mm": [
+        -95.5,
+        -50.707,
+        15,
+        34.451,
+        34.451,
+        102.201
+      ],
+      "holes_mm": [
+        [
+          -12.5,
+          62.5
+        ],
+        [
+          -12.5,
+          87.5
+        ],
+        [
+          12.5,
+          62.5
+        ],
+        [
+          12.5,
+          87.5
+        ]
+      ],
+      "mount_face": "side",
+      "mount_center_mm": [
+        -87.5,
+        0,
+        75
+      ],
+      "hole_plane": "YZ",
+      "into_support": [
+        -1,
+        0,
+        0
+      ],
+      "contacts_xy_mm": [
+        [
+          -26.5,
+          26.5
+        ],
+        [
+          26.5,
+          -26.5
+        ],
+        [
+          -26.5,
+          -26.5
+        ]
+      ],
+      "assembly_c_offset_mm": -0.353553391,
+      "aperture_mm": null,
+      "step_sha256": "d6ba38c330bd41b04a1d7429387ce844f06d3b1dc30adfa89ca16d24ef6bd114",
+      "normal": [
+        0,
+        0,
+        1
+      ],
+      "incident": [
+        0,
+        0,
+        -1
+      ],
+      "bore_mm": 6.4,
+      "preset_deg": null,
+      "base_deg": null,
+      "revision": "R1"
+    },
+    "VB6-F45": {
+      "family": "VB6",
+      "assembly": [
+        "VB6-R4 x2",
+        "200 x 150 x 25 vertical board",
+        "fixed-1-45",
+        "D25.4 x 6 reference mirror"
+      ],
+      "datum_mm": [
+        100,
+        75,
+        112.5
+      ],
+      "incident": [
+        1,
+        0,
+        0
+      ],
+      "normal": [
+        -0.7071067811865476,
+        0,
+        -0.7071067811865476
+      ],
+      "bounds_mm": [
+        0.0,
+        -12.5,
+        -0.0,
+        200.0,
+        93.45,
+        162.5
+      ],
+      "holes_mm": [
+        [
+          12.5,
+          37.5
+        ],
+        [
+          12.5,
+          62.5
+        ],
+        [
+          37.5,
+          37.5
+        ],
+        [
+          37.5,
+          62.5
+        ],
+        [
+          162.5,
+          37.5
+        ],
+        [
+          162.5,
+          62.5
+        ],
+        [
+          187.5,
+          37.5
+        ],
+        [
+          187.5,
+          62.5
+        ]
+      ],
+      "bore_mm": 6.4,
+      "aperture_mm": 22,
+      "housing_radius_mm": 7.5,
+      "preset_deg": null,
+      "base_deg": null,
+      "post_mm": [
+        100,
+        12.5
+      ],
+      "post_center_mm": [
+        100,
+        12.5,
+        112.5
+      ],
+      "wall_holes_xz_mm": [
+        [
+          87.5,
+          100
+        ],
+        [
+          87.5,
+          125
+        ],
+        [
+          112.5,
+          100
+        ],
+        [
+          112.5,
+          125
+        ]
+      ],
+      "step_sha256": "db7674b879fdbfd457c0dfdd25cc64ff57507f9a02c4991f5854784981ff23af",
+      "source_step_sha256": "1a93066e994e5724bc6cc848fc1b384562c99e1835ba91ddb732ea148340e120",
+      "revision": "VB6-F45-R1-M4-NOMINAL",
+      "thread_model": "M4 engagement only, nominal CAD shank 3.28 mm in a 3.3 mm pilot",
+      "aperture_basis": "22 mm nominal mirror opening, 15 mm projected CAD gauge"
     }
   }
 }
