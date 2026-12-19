@@ -171,9 +171,31 @@ def validate_params(m, factors=None):
     _require(
         isinstance(p, dict)
         and req | {"fields"} <= p.keys()
-        and p.keys() <= req | opt | {"fields", "eta"},
+        and p.keys() <= req | opt | {"fields", "eta"} | ({"aperture"} if op != "space" else set()),
         f"missing or extra {op} params",
     )
+    if "aperture" in p:
+        rule = p["aperture"]
+        limits = {
+            "radius_mm": (0, None),
+            "clear_mm": (0, None),
+            "incidence_deg": (0, 90),
+            "offset_mm": (0, None),
+            "max_loss": (0, 1),
+        }
+        _require(
+            isinstance(rule, dict) and rule and rule.keys() <= limits.keys(),
+            "Invalid aperture condition",
+        )
+        for name, val in rule.items():
+            lo, hi = limits[name]
+            _require(
+                type(val) in (int, Q)
+                and val >= lo
+                and (hi is None or val <= hi)
+                and (val > 0 or name in ("offset_mm", "incidence_deg")),
+                "Invalid aperture " + name,
+            )
     names = _fields(p["fields"])
     if op == "kit":
         row = kits.get(p["kit"])

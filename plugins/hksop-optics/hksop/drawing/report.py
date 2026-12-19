@@ -1,6 +1,8 @@
 """Offline optical design review. Only fixed, known sibling files can become links."""
 
 from html import escape
+from math import isfinite
+from numbers import Real
 
 __all__ = ["render"]
 
@@ -79,6 +81,72 @@ def _issues(row):
     return '<ul class="issues">' + "".join(f"<li>{escape(str(m))}</li>" for m in messages) + "</ul>"
 
 
+def _measure(value, *, diameter=False, angle=False, signed=False):
+    """Format supplied evidence without turning missing data or tiny margins into zero."""
+    if isinstance(value, bool) or not isinstance(value, Real):
+        return "—"
+    try:
+        number = float(value) * (2 if diameter else 1)
+    except OverflowError:
+        return "—"
+    if not isfinite(number) or (value and not number):
+        return "—"
+    if (diameter and number <= 0) or (angle and number > 90) or (not signed and number < 0):
+        return "—"
+    label = f"{number:.3f}".rstrip("0").rstrip(".") if number else "0"
+    if number and (abs(number) < 0.001 or abs(number) >= 10000):
+        label = f"{number:.3g}"
+    if signed and number > 0:
+        label = "+" + label
+    return label + ("°" if angle else " mm")
+
+
+def _apertures(items):
+    """One row per optical visit, including repeat visits to the same mounted part."""
+    if not isinstance(items, dict) or not items:
+        return "<p>" + _text("暂无通光孔径记录。", "No aperture data available.") + "</p>"
+    headings = [
+        _text("元件", "Component"),
+        _text("光斑直径", "Beam diameter"),
+        _text("入射角", "Incidence"),
+        _text("投影净直径", "Projected clear diameter"),
+        _text("径向余量", "Radial margin"),
+        _text("状态", "Status"),
+    ]
+    header = "".join(f'<th scope="col">{item}</th>' for item in headings)
+    rows = []
+    for key, item in items.items():
+        record = item if isinstance(item, dict) else {}
+        values = [
+            _measure(record.get("radius_mm"), diameter=True),
+            _measure(record.get("incidence_deg"), angle=True),
+            _measure(record.get("projected_clear_mm")),
+            _measure(record.get("margin_mm"), signed=True),
+        ]
+        state = _state(record)
+        if state == "pass" and "—" in values:
+            state = "unknown"
+        station = record.get("station")
+        label = str(key) if not station or station == key else f"{key} · {station}"
+        sku = record.get("sku")
+        part = escape(label) + (f"<small>{escape(str(sku))}</small>" if sku else "")
+        cells = "".join(
+            f'<td><span class="metric" aria-hidden="true">{title}</span>{value}</td>'
+            for title, value in zip(headings[1:-1], values, strict=True)
+        )
+        rows.append(f'<tr><th scope="row">{part}</th>{cells}<td>{_badge(state)}</td></tr>')
+    title = _text("通光孔径检查", "Clear aperture checks")
+    note = _text(
+        "光斑直径按 1/e² 光强计算。投影净直径取光束法截面上的短轴，径向余量已扣除偏心和所需半径。",
+        "Beam diameters use the 1/e² intensity level. The projected diameter is the minor axis "
+        "normal to the beam. Radial margin accounts for decentering and the required radius.",
+    )
+    return (
+        f'<table class="apertures"><caption>{title}</caption><thead><tr>{header}</tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table><p class="aperture-note">{note}</p>'
+    )
+
+
 def _drawing(key, row, files):
     if key == "logic":
         image = "01-logic.svg"
@@ -97,6 +165,9 @@ def _drawing(key, row, files):
     else:
         image = "02-board.svg"
         links = _link(files, "02-scene.json", "坐标与器件绑定", "Scene and bindings")
+        links += _link(files, "02-apertures.json", "孔径检查明细", "Aperture details")
+        links += _link(files, "selection.json", "候选与重排历史", "Candidates and ranking history")
+        links += _link(files, "resolved.json", "复核的完整输入", "Full review input")
         data = ""
         if row is not None:
             data = _facts(
@@ -107,6 +178,8 @@ def _drawing(key, row, files):
             )
     links = _link(files, image, "打开原图", "Open SVG") + links
     figure = _figure(key, image) if image in files else ""
+    if key == "plan" and row is not None and "apertures" in row:
+        figure += _apertures(row["apertures"])
     return data + _issues(row) + figure, links
 
 
@@ -307,6 +380,20 @@ img{display:block;width:100%;height:auto}
 .z1:checked~.canvas img{width:150%}
 .z2:checked~.canvas img{width:250%}
 .preview{margin-top:18px}
+.apertures{margin-top:22px;width:100%;table-layout:fixed;border-collapse:collapse;
+font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums}
+.apertures caption{text-align:left;font-size:17px;font-weight:650;margin-bottom:10px}
+.apertures th,.apertures td{border-bottom:1px solid var(--rule);padding:11px 8px;text-align:right}
+.apertures th:first-child{text-align:left;width:21%}
+.apertures thead th{background:#f1f6f7;color:var(--muted);font-size:13px;font-weight:600}
+.apertures thead th:nth-child(3){width:12%}
+.apertures thead th:last-child{width:17%}
+.apertures small,.apertures .metric,.aperture-note{font-size:13px;color:var(--muted);font-weight:400}
+.apertures small{display:block;margin-top:3px}
+.apertures .metric{display:none}
+.apertures .badge{padding:4px 9px}
+.apertures tr{break-inside:avoid}
+section .aperture-note{margin-top:10px}
 .links{gap:12px 25px;flex-wrap:wrap;margin-top:18px;font-size:14px}
 .primary{padding:10px 19px;border-radius:7px;background:var(--green);color:white}
 .primary:hover{background:#005b53;text-decoration:none}
@@ -317,6 +404,16 @@ img{display:block;width:100%;height:auto}
  nav a{font-size:14px;gap:7px;padding:4px 0}
  .scope{display:inline-block;margin:12px 12px 0 0}
  .note{margin-top:10px}
+}
+@media screen and (max-width:700px),screen and (min-width:881px) and (max-width:1080px){
+ .apertures,.apertures caption,.apertures tbody{display:block}
+ .apertures thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .apertures tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;
+ border-top:1px solid var(--rule);gap:10px 12px;padding:14px 0}
+ .apertures tbody{border-bottom:1px solid var(--rule)}
+ .apertures th:first-child,.apertures td{display:block;text-align:left;width:auto;padding:0;border:0}
+ .apertures td:last-child{grid-area:1/2;text-align:right}
+ .apertures .metric{display:block;margin-bottom:2px}
 }
 @media(max-width:600px){
  .bar{height:auto;flex-wrap:wrap;gap:12px 18px;padding:15px 0;font-size:13px}

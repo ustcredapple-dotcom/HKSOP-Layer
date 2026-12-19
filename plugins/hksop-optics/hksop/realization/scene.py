@@ -304,11 +304,11 @@ def _directions(row, op, incoming):
     return [incoming, reflected]
 
 
-def resolve(doc, setup, index):
+def resolve(doc, setup, index, *, incident_radii=None):
     """Propagate in topological order, solving anchor coordinates from ray hits."""
-    core.keys(setup, "board ports stations beam_radius_mm")
+    core.keys(setup, "board ports stations", "beam_radius_mm max_loss")
     board = board_spec(setup["board"])
-    radius = number(setup["beam_radius_mm"])
+    radius = min(incident_radii.values()) if incident_radii else number(setup["beam_radius_mm"])
     core.check(radius > 0, "Invalid beam radius")
     root = doc["maps"][doc["root"]]
     ports = setup["ports"]
@@ -343,6 +343,8 @@ def resolve(doc, setup, index):
         )
         v = m["in"][0]
         pos, axis = rays[v]
+        if incident_radii:
+            radius = incident_radii[v]
         if op == "space":
             length = m["params"]["length"]
             if isinstance(length, str) and length.startswith("@"):
@@ -388,7 +390,16 @@ def resolve(doc, setup, index):
                 core.check(
                     row["optical"]["clear_radius_mm"] >= radius, "Beam exceeds " + key + " aperture"
                 )
+        row["radius_mm"] = radius
         row["maps"].append(name)
+        angle = 0.0
+        if op == "mirror":
+            nx, ny = turn(1, 0, number(data["opticalFrontNormalDeg"]) + row["yaw_deg"])
+            cosine = abs(nx * axis[0] + ny * axis[1])
+            angle = math.degrees(math.acos(min(1.0, cosine)))
+        elif op == "kit":
+            angle = None  # The registered local kit normal defines incidence.
+        row.setdefault("incidence_deg", {})[name] = angle
         if op == "kit":
             axes = _kit_axes(row, m, doc, physics, axis)
         else:
@@ -403,7 +414,9 @@ def resolve(doc, setup, index):
     w, h, _ = board["size_mm"]
     for name, (point, _) in rays.items():
         core.check(
-            -_EPS <= point[0] <= w + _EPS and -_EPS <= point[1] <= h + _EPS and point[2] > radius,
+            -_EPS <= point[0] <= w + _EPS
+            and -_EPS <= point[1] <= h + _EPS
+            and point[2] > (incident_radii[name] if incident_radii else radius),
             "Beam outside board or strikes surface at " + name,
         )
     errors = {}

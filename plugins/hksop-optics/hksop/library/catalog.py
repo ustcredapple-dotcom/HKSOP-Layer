@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from hksop.language.core import PI, ident, ids, loads
 
-__all__ = ["catalog", "select", "check_part", "native_lens", "native_mount"]
+__all__ = ["catalog", "lookup", "select", "check_part", "native_lens", "native_mount"]
 
 
 @lru_cache(maxsize=1)
@@ -50,6 +50,11 @@ def _parts():
 def catalog():
     """Return isolated SKU records. Decimal quantities are exact fractions."""
     return deepcopy(_parts())
+
+
+def lookup(sku):
+    """An isolated component record, or None for a non-catalog station."""
+    return deepcopy(_parts().get(sku))
 
 
 def _number(value):

@@ -91,7 +91,9 @@ class KitScene(unittest.TestCase):
         self.doc["maps"]["System"]["out"] = self.mapping["out"] = [port]
 
     def test_pose_matches_logic_and_preserves_transmitted_then_reflected_order(self):
-        self.mapping["params"].update(beam_radius_um=4000, trim_urad=0)
+        # 10 mm stop at cos(theta)=0.8 has a 4 mm projected radius.
+        # The 4 mm boundary used before the engineering margin is no longer valid.
+        self.mapping["params"].update(beam_radius_um=2000, trim_urad=0)
         trace = evaluate(compile_case(self.doc, ["bench@1"], [], []))
         self.assertTrue(all(item["satisfied"] for item in trace["comparisons"]))
         model = self.resolve()
@@ -102,6 +104,11 @@ class KitScene(unittest.TestCase):
         self.assertEqual(list(row["directions"]), ["T", "R"])
         for error in model["residuals"].values():
             self.assertLess(error["angle_deg"], 1e-9)
+
+    def test_old_bare_projected_radius_is_no_longer_acceptable(self):
+        self.mapping["params"].update(beam_radius_um=4000, trim_urad=0)
+        with self.assertRaisesRegex(ValueError, "Beam exceeds"):
+            evaluate(compile_case(self.doc, ["bench@1"], [], []))
 
     def test_stale_or_conflicting_registration(self):
         for key, value in (
@@ -183,6 +190,7 @@ class KitScene(unittest.TestCase):
             self.resolve()
 
     def test_bound_kit_open_surfaces_stop_before_assembly(self):
+        self.setup["beam_radius_mm"] = 2  # Isolate open surfaces from the aperture gate.
         # Supply the SKU through a component binding, not through the source graph.
         del self.mapping["hardware"], self.mapping["params"]["kit"]
         request = dict(document=self.doc, placement=self.setup, catalogs=[kits.bind("test", ["K"])])

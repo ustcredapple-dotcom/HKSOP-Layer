@@ -48,7 +48,7 @@ binding = run("bind", {"kind": "kit", "sku": "LL-UMA1-N13", "maps": ["K"], "inst
 assert run("trace", {"document": doc, "catalogs": [binding]}) == trace
 ```
 
-Use explicit shared `@ID` references for repeated passes through the same control. For XYC1, `center_um` gives two offsets in the transverse frame. The map checks the radial offset and `beam_radius_um` against the aperture. A zero radius traces the chief ray. Oblique incidence uses a conservative circumscribed footprint. FM also checks the on-axis distances to the retaining ring, rounded down to 5.1618 mm in and 14.9485 mm out. Inspect `inside_domain_and_windows` before using any output. Outside the window, the ideal propagated values cannot describe throughput.
+Use explicit shared `@ID` references for repeated passes through the same control. For XYC1, `center_um` gives two offsets in the transverse frame. The map checks the radial offset and `beam_radius_um` against the aperture. A zero radius traces the chief ray. Inspect `aperture_state` separately. A finite spot must satisfy the [projected aperture rule](../../../hksop/standards/engineering/aperture.md), including the strict 1.5× margin. Oblique incidence uses a conservative circumscribed footprint. FM also checks the on-axis distances to the retaining ring, rounded down to 5.1618 mm in and 14.9485 mm out. Inspect `inside_domain_and_windows` before using any output. Outside the window, the ideal propagated values cannot describe throughput.
 
 ## Place and review
 

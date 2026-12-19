@@ -11,6 +11,7 @@ from itertools import product
 from hksop.engine import pipeline, solver
 from hksop.engine.point import evaluate
 from hksop.language import core
+from hksop.library import aperture
 
 
 def _residual(rule):
@@ -73,28 +74,97 @@ def _locked_issue(result, factors, ports):
     return None
 
 
-def _guard_locked(result, factors, ports):
+def _aperture_issue(result, factors, compiled, point, *, span="locked"):
+    """Bound each illuminated stop from its incident field intervals."""
+    variables = result["noise" if span == "locked" else "controls"]
+    for name, visit in point["apertures"].items():
+        if visit["state"] == "fail":
+            return f"Projected aperture violated at {name}"
+        if visit["state"] != "pass" or not variables:
+            # No engineering claim is made for a graph without a known stop.
+            continue
+        params = compiled["meta"]["resolution"]["bindings"][name]["params"]
+        prefix = visit["port"] + "."
+        fields = result["fields"]
+        radius = visit["radius_mm"]
+        if visit["radius_source"] == "q":
+            # w² scales as lambda * (y + x²/y). At positive y the maximum
+            # over the enclosing box is attained at an endpoint of y.
+            x = max(map(abs, fields[prefix + "qRe"][span]))
+            wave = fields[prefix + "lambda"][span][1]
+            for y in fields[prefix + "qIm"][span]:
+                radius = max(radius, aperture.radius_mm({"qRe": x, "qIm": y, "lambda": wave}))
+
+        delta = []
+        for axis, center in zip(("dx", "dh"), params.get("center_um", [0, 0]), strict=True):
+            field = fields.get(prefix + axis)
+            if isinstance(center, str):
+                # The same disturbance can translate both the beam and the stop.
+                key = center[1:]
+                coeff = field["coeff"].copy()
+                coeff[key] = coeff.get(key, 0) - 1
+                value = field["value"] - factors[key]["value"]
+                corners = _box(coeff, variables, factors)
+                delta.append(max(abs(value + _offset(coeff, c, factors)) for c in corners))
+            else:
+                bounds = field[span] if field else (0, 0)
+                delta.append(max(abs(v - center) for v in bounds))
+        offset = math.hypot(*delta) / 1000 + float(params.get("aperture", {}).get("offset_mm", 0))
+        test = aperture.check(
+            radius, visit["clear_mm"], visit["incidence_deg"], offset, visit["max_loss"]
+        )
+        if test["state"] != "pass":
+            # Independent component bounds can lose correlations. Inconclusive
+            # bounds do not prove that a physically attainable state clips.
+            return f"Cannot certify projected aperture at {name} over the {span} domain"
+    return None
+
+
+def _guard_locked(result, factors, ports, compiled, point):
     issue = _locked_issue(result, factors, ports)
+    if not issue and point and result["locked_domain"] == "pass":
+        try:
+            issue = _aperture_issue(result, factors, compiled, point)
+        except (ValueError, ArithmeticError, core.Unknown) as exc:
+            issue = "Unverified aperture over the noise domain: " + str(exc)
     if issue:
         result.update(locked_domain="unknown", physical_issue=issue)
         for check in result["accept"]:
             check["state"] = "unknown"
 
 
-def _checked(ir, compiled, ports):
+def _checked(ir, compiled, ports, point):
     result = solver.solve(ir)
-    _guard_locked(result, ir["factors"], ports)
+    _guard_locked(result, ir["factors"], ports, compiled, point)
     if ports and result["witness"] is not None:
         # A mathematical solution may demand an impossible source state.
         fs = {
             k: dict(f, value=result["witness"].get(k, f["value"])) for k, f in ir["factors"].items()
         }
         try:
-            evaluate(dict(compiled, factors=fs))
+            candidate = evaluate(dict(compiled, factors=fs))
+            for name, visit in candidate["apertures"].items():
+                if visit["state"] == "fail":
+                    raise core.Unknown(f"Projected aperture violated at {name}")
         except (ValueError, ArithmeticError, core.Unknown) as exc:
             result.update(
                 targets="unknown", witness=None, physical_issue="Invalid witness: " + str(exc)
             )
+    if (
+        point
+        and not point["inside_domain_and_windows"]
+        and result["witness"] is None
+        and result["nominal_domain"] == "pass"
+    ):
+        # Without a feasible current point or a checked target, the affine
+        # control domain may only contain settings that clip the beam.
+        try:
+            issue = _aperture_issue(result, ir["factors"], compiled, point, span="reach")
+        except (ValueError, ArithmeticError, core.Unknown) as exc:
+            issue = "Unverified aperture over the control domain: " + str(exc)
+        if issue:
+            result["nominal_domain"] = "unknown" if result["controls"] else "fail"
+            result.setdefault("physical_issue", issue)
     return result
 
 
@@ -102,9 +172,8 @@ def solve_checked(compiled):
     """Return exact solver evidence with model-specific physical validation."""
     pipeline.validate_observations(compiled)
     ports = pipeline.optical_ports(compiled)
-    if ports:
-        evaluate(compiled)
-    return _checked(solver.lower(compiled), compiled, ports)
+    point = evaluate(compiled) if ports else None
+    return _checked(solver.lower(compiled), compiled, ports, point)
 
 
 def _robust_rules(ir, noise):
@@ -141,13 +210,17 @@ def _recheck(ir, witness, compiled, ports):
     if witness is None:
         return None
     fs = {k: dict(f, value=witness.get(k, f["value"])) for k, f in ir["factors"].items()}
+    point = None
     if ports:
         try:
-            evaluate(dict(compiled, factors=fs))
+            point = evaluate(dict(compiled, factors=fs))
+            for name, visit in point["apertures"].items():
+                if visit["state"] == "fail":
+                    raise core.Unknown(f"Projected aperture violated at {name}")
         except (ValueError, ArithmeticError, core.Unknown) as exc:
             return dict(nominal=False, locked_domain="unknown", accept=[], physical_issue=str(exc))
     r = solver.solve(dict(ir, factors=fs))
-    _guard_locked(r, fs, ports)
+    _guard_locked(r, fs, ports, compiled, point)
     # Re-solving a target would be existential. Test it with the controls fixed.
     values = {k: f["value"] for k, f in fs.items()}
     values[""] = 1
@@ -289,7 +362,7 @@ def _conflict(ir, r):
 def _exact(ir, rows, report, compiled, ports):
     # One solver output group per selected scalar, preserving its physical name.
     ir = dict(ir, outputs={k: [k] for k in rows})
-    r = _checked(ir, compiled, ports)
+    r = _checked(ir, compiled, ports, report["point"])
     if "physical_issue" in r:
         report["physical_issue"] = r["physical_issue"]
     r["at_witness"] = _recheck(ir, r["witness"], compiled, ports)

@@ -7,6 +7,7 @@ import math
 import operator
 from fractions import Fraction as Q
 
+from hksop.engine import entrance
 from hksop.engine.pipeline import validate_rf_maps
 from hksop.language import core
 from hksop.library import models
@@ -92,9 +93,28 @@ def evaluate(doc):
                 delta = (delta + period / 2) % period - period / 2
             ok = {"==": abs(delta) <= tol, "<=": delta <= tol, ">=": delta >= -tol}[c["cmp"]]
         rows.append(dict(use=c["use"], residual=delta, satisfied=ok, source=c.get("source")))
+    checks = entrance.visits(doc, states)
+    # A finite, known stop is a domain condition for the bound map. An unbound
+    # graph can still be traced, without establishing engineering feasibility.
+    for name, check in checks.items():
+        if check["state"] == "fail":
+            rows.append(
+                dict(
+                    use="domain",
+                    residual=check["margin_mm"],
+                    satisfied=False,
+                    source=f"{name} projected aperture (radial margin mm)",
+                )
+            )
+    states_seen = {row["state"] for row in checks.values()}
+    aperture_state = next(
+        (s for s in ("fail", "unknown", "pass") if s in states_seen), "not_applicable"
+    )
     available = all(x["satisfied"] for x in rows if x["use"] in ("window", "domain"))
     return {
         "scope": "working_point_only",
+        "apertures": checks,
+        "aperture_state": aperture_state,
         "inside_domain_and_windows": available,
         "vectors": states,
         "outputs": {v: states[v] for v in root["out"]},

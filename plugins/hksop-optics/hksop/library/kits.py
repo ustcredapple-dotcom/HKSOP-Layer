@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from hksop.language import core
+from hksop.library.aperture import factor as aperture_factor
 
 _NOTES = {
     "XYC1": "Circular reference aperture. Check XY travel, retainer engagement and open CAD surfaces.",
@@ -140,7 +141,7 @@ def kit_map(request):
     instance = core.ident(request.get("instance", "station"))
     values = dict(dx=0, da=0, dh=0, db=0) | request.get("values", {})
     optics = request.get("optics", {})
-    core.keys(optics, "", "center_um beam_radius_um trim_urad eta reflectance")
+    core.keys(optics, "", "center_um beam_radius_um trim_urad eta reflectance aperture")
     params = dict(fields=list(values), kit=row["sku"], **optics)
     outputs = list(row["directions"])
     vectors = {"I": {"v": values}, **{k: {} for k in outputs}}
@@ -172,7 +173,11 @@ def aperture(mapping):
     p = mapping["params"]
     row = get(p["kit"])
     src = mapping["in"][0]
-    radius = p.get("beam_radius_um", 0)
+    # The exact inclusive graph inequality bounds the geometric footprint.
+    # Point evaluation additionally enforces strict equality exclusion, q and loss.
+    radius = Q(str(aperture_factor())) * max(
+        p.get("beam_radius_um", 0), 1000 * p.get("aperture", {}).get("radius_mm", 0)
+    )
     constraints = []
 
     def require_disc(x, y, limit, label):

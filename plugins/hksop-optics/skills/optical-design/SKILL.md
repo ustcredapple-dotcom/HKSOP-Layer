@@ -26,6 +26,12 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 - For a required preset, use `adjustment` with one mechanical axis and target at a time. Distinguish horizontal yaw, vertical pitch and linear translation. Verify mounting, travel, accessible locking, loaded height and whether live adjustment is required. Never combine independent screen results into a two-axis clearance claim. A hold cannot be bypassed by a ranking preference.
 - Before mechanical handoff, read [assembly](../../hksop/standards/engineering/assembly.md), [drawing](../../hksop/standards/engineering/drawing.md) and [manufacturing](../../hksop/standards/engineering/manufacturing.md) for the relevant stage. These are also available as MCP resources under `hksop://standards/`. A schematic SVG or SHA-256 match cannot certify machining.
 
+## Size every finite entrance
+
+1. Read the [projected aperture rule](../../hksop/standards/engineering/aperture.md) or `hksop://standards/engineering/aperture`. Use local 1/e² intensity radii from propagated q or documented conservative radii. At each visit require the effective projected **diameter > 1.5 × the spot diameter**. Apply any stricter per-surface `max_loss` as a fraction. Record incidence from the normal and decenter allowance. Keep missing data unresolved.
+2. Use `params.aperture` on the physical maps, `requirements.aperture` for fiber proposals and `size_optics` to intersect eligibility across shared visits. Pass `aperture` to `select`, `check_part` or `recommend`. Reject unsupported incidence angles and inadequate apertures before using preferences. Inspect `trace.aperture_state` separately from target satisfaction.
+3. Use `placement.stations[ID].auto=true` to match complete kits including the installed mount, base and any required adjustment. Supply allowable poses and motion requirements. Let `placement.search` vary only authorized gaps and slides. Read each trial and the selected BOM. Re-evaluate after any optical, mechanical or distance change. Missing STEP registration, unsupported motion or exhausted search needs explicit follow-up before release.
+
 ## Design and iterate
 
 - Call `example` with `name` set to `fiber`, `steering`, `drift` or `double_pass` to see a complete request. Replace example numbers and conditions with the user's actual requirements.

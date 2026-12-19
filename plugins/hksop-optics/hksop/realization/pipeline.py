@@ -3,13 +3,14 @@
 from copy import deepcopy
 from hashlib import file_digest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from hksop.drawing import logic
 from hksop.drawing import report as review
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.language import core
-from hksop.realization import binding, geometry, scene
+from hksop.realization import alternatives, binding, clearance, geometry, scene
 from hksop.storage import library
 
 STAGES = ("logic", "plan", "assembly")
@@ -33,7 +34,15 @@ def _logic(folder, req):
         all(r["satisfied"] for r in trace["comparisons"]),
         "Working point violates a graph constraint. Inspect 01-trace.json.",
     )
-    return {"outputs": list(trace["outputs"]), "scope": "working_point_only"}, trace, compiled
+    return (
+        {
+            "outputs": list(trace["outputs"]),
+            "scope": "working_point_only",
+            "aperture_state": trace["aperture_state"],
+        },
+        trace,
+        compiled,
+    )
 
 
 def _physical_document(source, compiled):
@@ -42,6 +51,8 @@ def _physical_document(source, compiled):
     stations = {}
     bindings = compiled.get("meta", {}).get("resolution", {}).get("bindings", {})
     for key, node in doc["maps"].items():
+        if key in bindings and node["op"].startswith("bench_"):
+            node["params"] = bindings[key]["params"]
         if node["op"] != "bench_kit":
             continue
         node["params"] = bindings[key]["params"]
@@ -56,7 +67,7 @@ def _physical_document(source, compiled):
     return doc
 
 
-def _plan(folder, req, trace, compiled):
+def _plan(folder, req, trace, compiled, selected, stage):
     from hksop.drawing import plan
 
     for port, values in trace["vectors"].items():
@@ -71,9 +82,16 @@ def _plan(folder, req, trace, compiled):
     scene.require(root is not None, "Attach a verified HKSOP-Library or set HKSOP_LIBRARY")
     revision, index, _ = library.read(root)
     doc = _physical_document(req["document"], compiled)
-    model = scene.resolve(doc, req["placement"], index)
+    model = scene.resolve(
+        doc, req["placement"], index, incident_radii=clearance.radii(req["placement"], trace)
+    )
     model["library_revision"] = revision
     binding.check(model, doc, trace, index)
+    model["selection"] = selected
+    checks = clearance.evaluate(model, doc, trace, req["placement"], selected)
+    stage["apertures"] = checks
+    _save(folder, "02-apertures.json", checks)
+    clearance.enforce(checks)
     from hksop.cad import solids
 
     with solids.kernel():
@@ -104,11 +122,14 @@ def _assembly(folder, model, parts, shapes):
         if report["state"] == "pass":
             report["state"] = "unknown"
     report.update(
+        apertures=model["apertures"],
+        selection=model["selection"],
+        clearance_tubes_mm={b["id"]: b["radius_mm"] for b in model["beams"]},
         catalog_checks={r["id"]: r["catalog_checks"] for r in model["stations"]},
         optical_registration={r["id"]: r["optical"] for r in model["stations"]},
         residuals=model["residuals"],
         library_revision=model["library_revision"],
-        scope="Static assembly, registered leaf exemptions and supplied beam radius. No dynamic, optical coating or machining qualification.",
+        scope="Static assembly, registered leaf exemptions and local beam envelopes. No dynamic, optical coating or machining qualification.",
         optical_exemptions={b["id"]: b["exclude"] for b in model["beams"]},
         verified_mounts={r["id"]: r["verified_mounts"] for r in model["stations"]},
     )
@@ -136,15 +157,7 @@ def _assembly(folder, model, parts, shapes):
     )
 
 
-def build(request, folder):
-    """Run a prefix of the workflow, retaining completed evidence on a later failure."""
-    folder = Path(folder)
-    req = core.loads(core.dumps(request))
-    core.keys(req, "document", "models catalogs standards placement through")
-    through = req.get("through", "assembly")
-    core.check(through in STAGES, "through must be logic, plan or assembly")
-    folder.mkdir(parents=True, exist_ok=False)
-    _save(folder, "request.json", req)
+def _run(req, folder, through, selected, issue=None):
     stages = []
     for stage in STAGES:
         row = {"stage": stage, "state": "pass"}
@@ -154,7 +167,9 @@ def build(request, folder):
                 evidence, trace, compiled = _logic(folder, req)
                 row.update(evidence)
             elif stage == "plan":
-                model, parts, shapes = _plan(folder, req, trace, compiled)
+                if issue:
+                    raise core.Unknown(issue)
+                model, parts, shapes = _plan(folder, req, trace, compiled, selected, row)
                 surface_kits = [r["id"] for r in model["stations"] if r.get("projection_only")]
                 if surface_kits:
                     row["projection_only"] = surface_kits
@@ -187,6 +202,117 @@ def build(request, folder):
             row.update(state="unknown", reason=f"{stage} unavailable ({type(exc).__name__})")
         if row["state"] != "pass" or stage == through:
             break
+
+    return stages
+
+
+def _variants(req, summary):
+    """For each geometry, propagate first. Never reuse a catalog decision after a move."""
+    for variant, lengths in alternatives.layouts(req):
+        try:
+            compiled = compile_case(
+                variant["document"],
+                variant.get("models", ["bench@1"]),
+                variant.get("catalogs", []),
+                variant.get("standards", []),
+            )
+            trace = evaluate(compiled)
+            if not all(c["satisfied"] for c in trace["comparisons"]):
+                yield variant, {}, lengths, None
+                continue
+            root = library.attached()
+            scene.require(root is not None, "Attach a verified HKSOP-Library or set HKSOP_LIBRARY")
+            _, index, _ = library.read(root)
+            doc = _physical_document(variant["document"], compiled)
+            for layout, selected in alternatives.combinations(
+                index, doc, variant["placement"], trace, summary
+            ):
+                yield dict(variant, placement=layout), selected, lengths, None
+        except (core.Unknown, ValueError, KeyError, TypeError, ArithmeticError, OSError) as exc:
+            yield (
+                variant,
+                {},
+                lengths,
+                str(exc) if not isinstance(exc, OSError) else "Library unavailable",
+            )
+
+
+def _search(req, folder, through):
+    budget = alternatives.budget(req["placement"])
+    trials, summary = [], []
+    best = None
+    for number, (variant, selected, lengths, issue) in enumerate(_variants(req, summary), 1):
+        with TemporaryDirectory(dir=folder) as trial:
+            path = Path(trial)
+            stages = _run(variant, path, through, selected, issue)
+            last = stages[-1]
+            trials.append(
+                dict(
+                    trial=number,
+                    lengths_mm=lengths,
+                    stations={
+                        k: dict(sku=v["sku"], record=v["record"]) for k, v in selected.items()
+                    },
+                    result={k: v for k, v in last.items() if k != "apertures"},
+                )
+            )
+            # Preserve the first most-complete diagnosis or the first verified assignment.
+            score = (last["state"] == "pass", len(stages), len(list(path.iterdir())))
+            if best is None or score > best[0]:
+                if best is not None:
+                    for old in best[3]:
+                        (folder / old).unlink()
+                names = []
+                for artifact in path.iterdir():
+                    artifact.replace(folder / artifact.name)
+                    names.append(artifact.name)
+                best = (score, number, stages, names)
+                _save(folder, "resolved.json", variant)
+            if last["state"] == "pass" or number >= budget:
+                break
+    _, chosen, stages, _ = best
+    passed = stages[-1]["state"] == "pass"
+    _save(
+        folder,
+        "selection.json",
+        dict(
+            state="pass" if passed else "unknown",
+            budget=budget,
+            chosen_trial=chosen if passed else None,
+            review_trial=chosen,
+            trials=trials,
+            mechanical_screen=summary,
+            manufacturing_released=False,
+        ),
+    )
+    if not passed:
+        last = stages[-1]
+        stages = [
+            *stages[:-1],
+            dict(
+                last,
+                state="unknown",
+                reason="No passing assignment within search. "
+                + last.get("reason", "Inspect selection.json"),
+            ),
+        ]
+    return stages
+
+
+def build(request, folder):
+    """Run a prefix of the workflow, retaining completed evidence on a later failure."""
+    folder = Path(folder)
+    req = core.loads(core.dumps(request))
+    core.keys(req, "document", "models catalogs standards placement through")
+    through = req.get("through", "assembly")
+    core.check(through in STAGES, "through must be logic, plan or assembly")
+    folder.mkdir(parents=True, exist_ok=False)
+    _save(folder, "request.json", req)
+    if through != "logic" and alternatives.enabled(req.get("placement")):
+        stages = _search(req, folder, through)
+    else:
+        stages = _run(req, folder, through, {})
+    row = stages[-1]
 
     def info(path):
         with path.open("rb") as f:

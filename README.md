@@ -99,6 +99,23 @@ Open `assembly/index.html` for the ordered review. The [lens-pair fixture](plugi
 
 Run `hksop tune --example double_pass` to inspect `O.power` and `O.freqShift` under `mapping.fields`. The [derivation](plugins/hksop-optics/skills/optical-design/references/tuning.md) shows why peak power reaches 81 mW but only 49 mW is available across the whole sweep. The example uses an ideal relay and synthetic data.
 
+## When does a mirror need to be two inches?
+
+At every visit the **effective projected diameter must exceed 1.5 times the local 1/e² intensity diameter**. Layer propagates q, accounts for incidence and offset, then applies any tighter clipping limit. These are catalog results at 532 nm and 45° incidence.
+
+| Spot diameter | Clipping limit per surface | Eligible selection |
+| --- | --- | --- |
+| 10 mm | Geometric rule only | BDM1-A · 1 inch |
+| 10 mm | 0.1% | BDM2-A · 2 inches |
+| 20 mm | Geometric rule only | BDM2-A · 2 inches |
+| 20 mm | 0.1% | No proven match |
+
+```sh
+echo '{"kind":"mirror","wavelength_nm":532,"aperture":{"radius_mm":5,"incidence_deg":45,"max_loss":0.001}}' | hksop select
+```
+
+Use `size_optics` to intersect candidates across visits. Automatic stations in `realize` match complete mounts, bases and required adjusters. Search authorized grid moves, retrace and check STEP geometry. See the [input examples and engineering rule](plugins/hksop-optics/hksop/standards/engineering/aperture.md) for evidence requirements.
+
 ## Tool map
 
 | Agent decision | MCP tools |
@@ -107,7 +124,7 @@ Run `hksop tune --example double_pass` to inspect `O.power` and `O.freqShift` un
 | Rank eligible SKUs, inspect parts and screen mechanical presets | `recommend` · `components` · `adjustment` |
 | Find adjacent post holes and a reversible slide setting from port vectors | [`place_mirror`](plugins/hksop-optics/skills/optical-design/references/layout.md#find-a-post-position-from-port-vectors) |
 | Describe a problem and look up available physics | `example` · `validate` · `query` |
-| Find candidates, check a specific part and share an instance | `select` · `check_part` · `bind` |
+| Find candidates, check a specific part and share an instance | `size_optics` · `select` · `check_part` · `bind` |
 | Edit a graph without losing its constraints | `create` · `replace` · `merge` · `set_factors` · `rollback` |
 | Compare topologies and arrange components | `search` · `propose` · `layout` |
 | Compute a working point, solve targets and diagnose errors | `compile` · `trace` · `solve` · `diagnose` |
@@ -159,12 +176,13 @@ Replace `./candidate` with your library directory or set `HKSOP_LIBRARY` to the 
 | --- | --- |
 | Add parts and validate assets and dependencies | [Library contract and runnable fixture](plugins/hksop-optics/hksop/standards/intake.md) |
 | Interview users and handle corrections | [Preference lifecycle](plugins/hksop-optics/hksop/standards/preferences.md) |
+| Size each optical entrance and replan | [Projected aperture and installed hardware](plugins/hksop-optics/hksop/standards/engineering/aperture.md) |
 | Reconstruct assemblies and check travel | [Assembly and illustrated guides](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | Specify dimensions, tolerances, threads and markings | [Engineering drawings](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
 | Prepare and review manufacturing files | [Manufacturing package](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
 | Assemble and check mounted kits | [Realization](plugins/hksop-optics/hksop/standards/realization.md) |
 
-The six guides are also MCP resources. Assembly verification is static. Drawing production, dynamic qualification and manufacturing sign-off remain separate.
+The seven guides are also MCP resources. Assembly verification is static. Drawing production, dynamic qualification and manufacturing sign-off remain separate.
 
 ## Architecture
 

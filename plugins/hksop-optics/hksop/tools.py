@@ -10,6 +10,7 @@ from hksop.design.layout import layout
 from hksop.design.search import search
 from hksop.design.synthesis import propose
 from hksop.drawing import logic
+from hksop.engine import sizing
 from hksop.engine.analysis import diagnose, solve_checked
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
@@ -72,6 +73,10 @@ def array(kind, description):
 
 
 PARAMS = {
+    "aperture": field(
+        "object",
+        "Local radius_mm or qRe/qIm (mm), incidence_deg, optional offset_mm and max_loss. Strict 1.5w margin.",
+    ),
     "document": field("object", "HKSOP/0.7 graph. See example for a complete request."),
     "requirements": field(
         "object", "Engineering constraints such as board_mm, spacing_mm and independent_power."
@@ -183,19 +188,33 @@ def _query(r):
 
 
 def _parts(r):
-    args = {k: v for k, v in r.items() if k != "filters"}
+    args = {k: v for k, v in r.items() if k not in ("filters", "aperture")}
     filters = r.get("filters", {})
     core.check(not filters.keys() & {"kind", "sku", "wavelength_nm"}, "reserved filter")
     if r["kind"] == "kit":
+        core.check("aperture" not in r, "Use kit_map for installed kit apertures")
         core.check(r["wavelength_nm"] is None, "Use null wavelength for mechanical kit poses")
         if "sku" in r:
             return kits.check_part(r["sku"], filters)
         rows = kits.select(filters)
         return dict(candidates=rows, matched=len(rows), scope="nominal kit poses only")
     if "sku" in r:
-        return catalog.check_part(**args, **filters)
+        result = catalog.check_part(**args, **filters)
+        if "aperture" in r and result["state"] == "pass":
+            report = sizing.select(
+                [catalog.catalog()[args["sku"]]], r["aperture"], args["wavelength_nm"]
+            )
+            decision = (report["candidates"] + report["pending"] + report["rejected"])[0][
+                "aperture"
+            ]
+            result.update(state=decision["state"], aperture=decision)
+            if decision.get("reason"):
+                result["issues"].append(decision["reason"])
+        return result
     index = catalog.catalog()
     rows = [index[k] for k in catalog.select(**args, **filters)]
+    if "aperture" in r:
+        return sizing.select(rows, r["aperture"], r["wavelength_nm"])
     return {"candidates": rows, "matched": len(rows), "scope": "catalog only"}
 
 
@@ -253,6 +272,11 @@ def _example(r):
     return {"action": EXAMPLES[name], "request": request}
 
 
+def _size(r):
+    compiled = _compile(r)
+    return sizing.graph(compiled, evaluate(compiled), r.get("filters", {}), r.get("sku_order", []))
+
+
 ENV = "models catalogs standards"
 TOOLS = {
     "schematic": Tool(
@@ -279,13 +303,13 @@ TOOLS = {
     "select": Tool(
         "Find standard HKSOP assemblies (kind kit, null wavelength) or LBTEK candidates. Verify physical fit.",
         "kind wavelength_nm",
-        "filters",
+        "filters aperture",
         _parts,
     ),
     "check_part": Tool(
         "Verify supplied SKU constraints and expose unverified proxies.",
         "sku kind wavelength_nm",
-        "filters",
+        "filters aperture",
         _parts,
     ),
     "bind": Tool(
@@ -305,6 +329,12 @@ TOOLS = {
         "document",
         ENV,
         _compile,
+    ),
+    "size_optics": Tool(
+        "Size optical components for every visit to each station from incident q and map aperture conditions. Per-map filters are optional.",
+        "document",
+        ENV + " filters sku_order",
+        _size,
     ),
     "trace": Tool(
         "Evaluate an optical graph at its current working point.",

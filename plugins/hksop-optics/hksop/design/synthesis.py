@@ -7,6 +7,7 @@ independence on the compiled graph after placing the actual propagation sections
 from fractions import Fraction as Q
 from math import atan2, degrees, fsum, isfinite, sqrt
 
+from hksop.design import fanout
 from hksop.design.document import Design
 from hksop.design.layout import _budget, _fanout_inputs, _num, fanout_layout
 from hksop.engine.analysis import diagnose
@@ -56,9 +57,12 @@ def _allocate(lower, upper, available, gates):
 class _Network:
     """Build each physical instance exactly once, using the placed path lengths."""
 
-    def __init__(self, wave, power, geometry, sku_rank):
+    def __init__(self, wave, power, geometry, sku_rank, beam, inventory):
         self.wave = wave
-        self.table = catalog()
+        self.beam = beam
+        self.inventory = inventory
+        self.table = catalog() if inventory is None else None
+        self.fields = FIELDS.copy()
         self.sku_rank = sku_rank
         self.paths = {(r["from"], r["to"]): Q(str(r["length_mm"])) for r in geometry["routes"]}
         self.maps, self.axes, self.parts = {}, {}, []
@@ -69,9 +73,21 @@ class _Network:
                 )
             }
         }
+        if beam and beam.q:
+            self.fields.extend(("qRe", "qIm"))
+            self.vectors["Input"]["v"].update(qRe=beam.q[0], qIm=beam.q[1])
 
-    def choose(self, name, kind, **filters):
-        options = select(kind, self.wave, **filters)
+    def choose(self, name, kind, *, adjustable=False, **filters):
+        if self.inventory is not None:
+            row = self.inventory[name]
+            if kind == "mirror":
+                self.parts.append(self.inventory[name + "Mount"])
+            self.parts.append(row)
+            return f"{row['sku']}/{name}" if row["sku"] else name
+        if kind in ("hwp", "pbs", "mirror"):
+            options = fanout.provisional_options(kind, self.wave, self.table, DEFAULT_SIZES)
+        else:
+            options = select(kind, self.wave, **filters)
         # Only eligible SKUs can move up. Keep line-specific coatings first
         # among unlisted options, then the original alphabetical SKU order.
         options.sort(
@@ -82,6 +98,8 @@ class _Network:
             )
         )
         sku = options[0] if options else None
+        if kind == "mirror" and adjustable:
+            self.parts.append(fanout.provisional_mount(name, sku, self.table, self.sku_rank))
         self.parts.append(
             dict(
                 instance=name,
@@ -97,11 +115,14 @@ class _Network:
         return f"{sku}/{name}" if sku else name
 
     def add(self, name, operation, src, outputs, hardware=None, **params):
+        if self.beam and operation != "space":
+            incidence = self.inventory[name]["aperture"]["incidence_deg"]
+            params["aperture"] = self.beam.rule(incidence)
         node = {
             "op": "bench_" + operation,
             "in": [src],
             "out": outputs,
-            "params": dict(params, fields=FIELDS),
+            "params": dict(params, fields=self.fields),
         }
         if hardware:
             node["hardware"] = hardware
@@ -130,13 +151,13 @@ class _Network:
             "hwp",
             src,
             [name + "Out"],
-            self.choose(name, "hwp", clear_mm=21.5),
+            self.choose(name, "hwp"),
             axis="@" + key,
         )
 
     def pbs(self, name, src):
         outputs = [name + "T", name + "R"]
-        self.add(name, "pbs", src, outputs, self.choose(name, "pbs", edge_mm=25.4))
+        self.add(name, "pbs", src, outputs, self.choose(name, "pbs"))
         return outputs
 
     def mirror(self, name, src, adjustable):
@@ -152,25 +173,12 @@ class _Network:
                     source="Assumed local scan. Locking stability needs calibration.",
                 )
                 params[axis] = ["@" + key]
-            ref = self.table["LOUC1-DR"]
-            self.parts.append(
-                dict(
-                    instance=name + "Mount",
-                    kind="mount",
-                    sku=ref["sku"],
-                    brand=ref["brand"],
-                    proxy=ref["proxy_sku"],
-                    proxy_verified=False,
-                    source=ref["source"],
-                    status="proxy",
-                )
-            )
         return self.add(
             name,
             "mirror",
             src,
             [name + "Out"],
-            self.choose(name, "mirror", diameter_mm=25.4),
+            self.choose(name, "mirror", adjustable=adjustable),
             **params,
         )
 
@@ -203,9 +211,11 @@ class _Network:
         )
 
 
-def _tree(wave, power, allocation, geometry, gates, steer, eta, launch_eta, sku_rank):
+def _tree(
+    wave, power, allocation, geometry, gates, steer, eta, launch_eta, sku_rank, profile, inventory
+):
     weights, targets = allocation
-    network = _Network(wave, power, geometry, sku_rank)
+    network = _Network(wave, power, geometry, sku_rank, profile, inventory)
     previous = "IN"
     trunk = network.add(
         "IN", "coupler", "Input", ["Launched"], network.choose("IN", "coupler"), eta=launch_eta
@@ -230,10 +240,13 @@ def _tree(wave, power, allocation, geometry, gates, steer, eta, launch_eta, sku_
             fraction = targets[i - 1] / weights[i - 1] if weights[i - 1] else 0
             # Reflected taps arrive as S. The last, transmitted port arrives as P.
             axis_fraction = fraction if i < len(branches) else 1 - fraction
-            rotated = network.plate(gate + "H", network.air(last, gate, beam), axis_fraction)
+            plate = gate + "H" if profile else gate
+            rotated = network.plate(gate + "H", network.air(last, plate, beam), axis_fraction)
+            last = gate + "P" if profile else gate
+            if profile:
+                rotated = network.air(plate, last, rotated)
             beam, rejected = network.pbs(gate + "P", rotated)
-            network.dump(dump, network.air(gate, dump, rejected), power * launch_eta)
-            last = gate
+            network.dump(dump, network.air(last, dump, rejected), power * launch_eta)
         if steer:
             for mirror in (f"M{i}a", f"M{i}b"):
                 beam = network.mirror(mirror, network.air(last, mirror, beam), True)
@@ -398,7 +411,7 @@ def _intent(spec):
         spec["requirements"],
         "board_mm spacing_mm independent_power",
         "direction steering input_efficiency coupling_efficiency sizes budget "
-        "output_positions_mm gap_mm margin_mm radius_mm",
+        "output_positions_mm gap_mm margin_mm radius_mm aperture",
     )
     try:
         original = Design(spec["document"], spec["requirements"])
@@ -419,19 +432,21 @@ def _intent(spec):
         raise core.Unknown("expected a single unbound mapping with one input and 2–32 outputs")
     if any(doc.get("meta", {}).get(side, "fiber") != "fiber" for side in ("input", "outputs")):
         raise core.Unknown("this synthesis rule models fiber input and fiber outputs")
-    for field in FIELDS:
+    for field in FIELDS + ["qRe", "qIm"]:
         if doc.get("units", {}).get(field, UNITS[field]) != UNITS[field]:
             raise ValueError(f"expected non-periodic {field} in {UNITS[field]}")
     src = doc["vectors"][root["in"][0]].get("v", {})
-    if set(src) != {"lambda", "power"} or any(type(x) not in (int, Q) for x in src.values()):
-        raise core.Unknown("provide numeric input lambda and power only")
+    if not {"lambda", "power"} <= src.keys() <= {"lambda", "power", "qRe", "qIm"} or any(
+        type(x) not in (int, Q) for x in src.values()
+    ):
+        raise core.Unknown("provide numeric input lambda, power and optional launch q")
     wave = _positive(src["lambda"], "lambda")
     power = _positive(src["power"], "power")
-    return doc, req, root, wave, power, sku_rank
+    return doc, req, root, wave, power, sku_rank, fanout.launch(req, src, wave)
 
 
 def _report(solution, trials, evaluated, launch_eta, eta, lower):
-    chosen, compiled, report, bom, geometry, balance, names = solution
+    chosen, compiled, report, bom, geometry, balance, names, screening = solution
     scope = [
         "Ideal P-polarized CW launch with lossless waveplates, taps and mirrors.",
         "Coupling efficiency, mode overlap, steering range and locking noise need calibration.",
@@ -452,11 +467,14 @@ def _report(solution, trials, evaluated, launch_eta, eta, lower):
         ("power_balance", balance),
     ):
         chosen.record(key, value)
+    if screening["model"] != "unspecified":
+        chosen.record("aperture", screening)
     incident = balance["pre_coupler_mw"]
     outputs = list(incident)
     return dict(
         state="unknown",
         nominal="pass",
+        aperture=screening,
         scope=scope,
         rank=report["rank"],
         trials=trials,
@@ -485,7 +503,7 @@ def propose(spec):
     A successful nominal design retains overall unknown status until the assumed
     optical losses and mechanical dimensions have been checked independently.
     """
-    doc, req, root, wave, power, sku_rank = _intent(spec)
+    doc, req, root, wave, power, sku_rank, profile = _intent(spec)
     outputs = root["out"]
     n = len(outputs)
     launch_eta, eta = _requirements(req, n)
@@ -526,7 +544,15 @@ def propose(spec):
         )
         if key in req
     }
-    options["sizes"] = {**DEFAULT_SIZES, **req.get("sizes", {})}
+    options["sizes"] = req.get("sizes", {})
+    if profile is None:
+        options["sizes"] = fanout.provisional_sizes(DEFAULT_SIZES, options["sizes"])
+    screening = dict(
+        state="unknown",
+        model="unspecified",
+        reason="Missing launch q or conservative beam radius. Apertures are unverified.",
+        manufacturing_released=False,
+    )
     budget = req.get("budget", 4096)
     steering = [req["steering"]] if "steering" in req else [False, True]
     gates_needed = req["independent_power"] or any(hi is not None for hi in upper)
@@ -557,16 +583,62 @@ def propose(spec):
             if evaluated >= budget:
                 row.update(state="unknown", issues=["layout budget exhausted"])
                 break
-            geometry = fanout_layout(
-                n, steering=steer, independent=gates, budget=budget - evaluated, **options
-            )
+            inventory = None
+            if profile is None:
+                geometry = fanout_layout(
+                    n, steering=steer, independent=gates, budget=budget - evaluated, **options
+                )
+            else:
+                geometry, inventory, screening = fanout.place(
+                    n,
+                    gates,
+                    steer,
+                    profile,
+                    power * launch_eta,
+                    sku_rank,
+                    DEFAULT_SIZES,
+                    options,
+                    budget - evaluated,
+                )
+                if geometry["state"] != "pass" and sku_rank and screening["passes"] > 0:
+                    spent = geometry["evaluated"]
+                    if spent < budget - evaluated:
+                        row["preferred_layout_issues"] = geometry["issues"]
+                        geometry, inventory, screening = fanout.place(
+                            n,
+                            gates,
+                            steer,
+                            profile,
+                            power * launch_eta,
+                            sku_rank,
+                            DEFAULT_SIZES,
+                            options,
+                            budget - evaluated - spent,
+                            compact=True,
+                        )
+                        geometry["evaluated"] += spent
+                row["aperture"] = (
+                    {k: v for k, v in screening.items() if k != "stations"}
+                    if geometry["state"] == "pass"
+                    else screening
+                )
             row["evaluated"] = geometry["evaluated"]
             evaluated += row["evaluated"]
             if geometry["state"] != "pass":
                 row.update(state=geometry["state"], issues=geometry["issues"])
                 continue
             candidate, bom = _tree(
-                wave, power, allocation, geometry, gates, steer, eta, launch_eta, sku_rank
+                wave,
+                power,
+                allocation,
+                geometry,
+                gates,
+                steer,
+                eta,
+                launch_eta,
+                sku_rank,
+                profile,
+                inventory,
             )
             for key in ("source", "note"):
                 if key in root:
@@ -598,11 +670,14 @@ def propose(spec):
                 items=len(bom),
             )
             if not errors:
-                solutions.append((chosen, compiled, report, bom, geometry, balance, names))
+                solutions.append(
+                    (chosen, compiled, report, bom, geometry, balance, names, screening)
+                )
     if not solutions:
         return dict(
             state="unknown",
             reason="candidate family exhausted",
+            aperture=screening,
             trials=trials,
             evaluated=evaluated,
             manufacturing_released=False,

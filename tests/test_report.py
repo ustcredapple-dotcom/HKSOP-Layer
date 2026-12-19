@@ -170,3 +170,111 @@ class ReviewIndex(unittest.TestCase):
         self.assertNotIn("javascript:bad", text)
         self.assertNotIn("../03-viewer.html", text)
         self.assertEqual(page.images, ["01-logic.svg", "02-board.svg"])
+
+    def test_plan_reports_diameter_not_radius_and_keeps_repeated_visits(self):
+        spec = manifest()
+        record = dict(
+            station="L1",
+            sku="BCX10613-A",
+            state="pass",
+            radius_mm=1.1640182780663393,
+            incidence_deg=0,
+            clear_mm=6,
+            projected_clear_mm=6,
+            margin_mm=0.8367173170142208,
+        )
+        spec["stages"][1]["apertures"] = {
+            "Forward": record,
+            "Return": dict(
+                record,
+                state="fail",
+                incidence_deg=45,
+                projected_clear_mm=4.24264068,
+                margin_mm=-0.005,
+            ),
+        }
+        original = deepcopy(spec)
+        html = render(spec)
+        self.assertEqual(spec, original)
+        plan = html.split('<section id="plan"', 1)[1].split("</section>", 1)[0]
+        table = plan.split('<table class="apertures">', 1)[1].split("</table>", 1)[0]
+        self.assertEqual(table.count('scope="col"'), 6)
+        self.assertEqual(table.count('scope="row"'), 2)
+        self.assertEqual(table.count("BCX10613-A"), 2)
+        for value in (
+            "Forward · L1",
+            "Return · L1",
+            "通光孔径检查",
+            "Clear aperture checks",
+            "光斑直径",
+            "Beam diameter",
+            "Projected clear diameter",
+            "径向余量",
+            "Radial margin",
+            "2.328 mm",
+            "0°",
+            "45°",
+            "4.243 mm",
+            "+0.837 mm",
+            "-0.005 mm",
+            'class="badge pass"',
+            'class="badge fail"',
+        ):
+            self.assertIn(value, table)
+        self.assertNotIn("1.164 mm", table)
+        self.assertIn("1/e²", plan)
+        self.assertEqual(table.count('class="metric"'), 8)
+        self.assertNotIn("02-apertures.json", Page(html).links)
+
+    def test_missing_apertures_and_invalid_values_never_create_a_passing_row(self):
+        spec = manifest()
+        plan = spec["stages"][1]
+        self.assertNotIn("table", Page(render(spec)).tags)
+        for missing in (None, {}):
+            plan["apertures"] = missing
+            self.assertIn("No aperture data available", render(spec))
+        plan["apertures"] = {
+            "M1": None,
+            "M2": {"state": "pass", "radius_mm": None, "projected_clear_mm": float("nan")},
+            "M3": {"state": "unknown", "margin_mm": -1e-7, "incidence_deg": False},
+            "M4": {"state": "fail", "margin_mm": 0},
+        }
+        table = render(spec).split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+        self.assertEqual(table.count('class="badge unknown"'), 3)
+        self.assertEqual(table.count('class="badge fail"'), 1)
+        self.assertNotIn('class="badge pass"', table)
+        for value in ("None", "nan", "False", "-0 mm"):
+            self.assertNotIn(value, table)
+        self.assertIn("—", table)
+        self.assertIn("-1e-07 mm", table)
+        self.assertIn(">0 mm</td>", table)
+
+    def test_plan_links_are_limited_to_declared_siblings_even_after_early_stop(self):
+        spec = manifest()
+        spec["stages"] = spec["stages"][:1]
+        spec["files"] = {"selection.json": {}, "../resolved.json": {}, "sub/02-apertures.json": {}}
+        page = Page(render(spec))
+        self.assertIn("selection.json", page.links)
+        self.assertNotIn("resolved.json", page.links)
+        self.assertNotIn("02-apertures.json", page.links)
+        spec["files"].update({"resolved.json": {}, "02-apertures.json": {}})
+        html = render(spec)
+        plan = html.split('<section id="plan"', 1)[1].split("</section>", 1)[0]
+        self.assertCountEqual(
+            Page(plan).links, ["02-apertures.json", "selection.json", "resolved.json"]
+        )
+        self.assertIn("候选与重排历史", plan)
+        self.assertIn("Full review input", plan)
+
+    def test_aperture_identifiers_and_invalid_status_cannot_inject_markup(self):
+        spec = manifest()
+        attack = '</th><script>alert(1)</script><a href="bad">'
+        spec["stages"][1]["apertures"] = {
+            attack: {"station": attack, "sku": attack, "state": attack, "radius_mm": attack}
+        }
+        html = render(spec)
+        page = Page(html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertNotIn("script", page.tags)
+        self.assertNotIn("bad", page.links)
+        self.assertNotIn(attack, html)

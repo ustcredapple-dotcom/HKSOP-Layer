@@ -102,6 +102,19 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["state"], "invalid")
         return data
 
+    async def test_aperture_rule_and_selection_over_stdio(self):
+        await self.initialize()
+        guide = await self.rpc("resources/read", {"uri": "hksop://standards/engineering/aperture"})
+        self.assertIn("1.5", guide["contents"][0]["text"])
+        request = {
+            "kind": "mirror",
+            "wavelength_nm": 532,
+            "aperture": {"radius_mm": 10, "incidence_deg": 45},
+        }
+        selection = (await self.call("select", request))["result"]
+        self.assertEqual(selection["selected"], "BDM2-A")
+        self.assertFalse(selection["manufacturing_released"])
+
     async def test_ordered_artifact_over_stdio(self):
         await self.initialize()
         example = await self.rpc("resources/read", {"uri": "hksop://realization/relay"})
@@ -136,7 +149,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["result"]["stage"], "complete")
         resources = (await self.rpc("resources/list"))["resources"]
         standards = [r for r in resources if r["mimeType"] == "text/markdown"]
-        self.assertEqual(len(standards), 6)
+        self.assertEqual(len(standards), 7)
         for row in standards:
             content = (await self.rpc("resources/read", {"uri": row["uri"]}))["contents"][0]
             self.assertTrue(content["text"].startswith("# "))

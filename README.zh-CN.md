@@ -99,6 +99,25 @@ hksop realize --example relay --bundle assembly
 
 运行 `hksop tune --example double_pass`，可在 `mapping.fields` 下查看原有 `O.power` 和 `O.freqShift` 的可调性、控制来源与范围。示例中 81 mW 只在部分频移下可达，全频段共同上限为 49 mW。计算采用理想回返和合成标定。详见[推导与复核方法](plugins/hksop-optics/skills/optical-design/references/tuning.md)。
 
+## 什么时候换 2 英寸镜片？
+
+每次入射都要求**投影有效直径严格大于当地光斑直径的 1.5 倍**。光斑取 1/e² 强度直径。Layer 根据传播后的 q 参数、实际入射角和偏心逐面检查。有截光预算时取更严条件。
+
+以 532 nm、45° 入射的反射镜为例，目录筛选给出以下结果。
+
+| 光斑直径 | 单面截光上限 | 入选型号 |
+| --- | --- | --- |
+| 10 mm | 仅几何要求 | BDM1-A · 1 英寸 |
+| 10 mm | 0.1% | BDM2-A · 2 英寸 |
+| 20 mm | 仅几何要求 | BDM2-A · 2 英寸 |
+| 20 mm | 0.1% | 无已证实合格的型号 |
+
+```sh
+echo '{"kind":"mirror","wavelength_nm":532,"aperture":{"radius_mm":5,"incidence_deg":45,"max_loss":0.001}}' | hksop select
+```
+
+用 `size_optics` 检查整张图复用的器件。通过 `realize` 的自动工位匹配镜架、底座和所需微调块，按允许的孔距重排，重算光斑并回读 STEP。查看 [输入示例和工程规范](plugins/hksop-optics/hksop/standards/engineering/aperture.md)，了解缺失实物数据时如何处理。
+
 ## 工具目录
 
 | AI 要做的判断 | MCP 工具 |
@@ -107,7 +126,7 @@ hksop realize --example relay --bundle assembly
 | 优先选型、查询器件档案、筛选预调机构 | `recommend` · `components` · `adjustment` |
 | 从端口矢量求单镜反射点，自动比较相邻柱位、正装与反装 | [`place_mirror`](plugins/hksop-optics/skills/optical-design/references/layout.md#find-a-post-position-from-port-vectors) |
 | 描述问题，查询能改变某个矢量分量的操作 | `example` · `validate` · `query` |
-| 查找候选型号，校核规格，绑定共用实物 | `select` · `check_part` · `bind` |
+| 查找候选型号，校核规格，绑定共用实物 | `size_optics` · `select` · `check_part` · `bind` |
 | 保留约束，局部修改或回退光路 | `create` · `replace` · `merge` · `set_factors` · `rollback` |
 | 比较拓扑，综合候选，安排空间布局 | `search` · `propose` · `layout` |
 | 计算工作点，反求参数，分析自由度和误差 | `compile` · `trace` · `solve` · `diagnose` |
@@ -159,12 +178,13 @@ echo '{"requirements":{"axis":"yaw","value":3.5,"mount":"post"}}' | hksop adjust
 | --- | --- |
 | 填写新器件、审核图模和依赖 | [入库指南与可校验示例](plugins/hksop-optics/hksop/standards/intake.md) |
 | 采集偏好、区分一次性例外、更新排序 | [调研与变更规则](plugins/hksop-optics/hksop/standards/preferences.md) |
+| 逐面检查光斑、选型与重排 | [投影孔径与整套选型](plugins/hksop-optics/hksop/standards/engineering/aperture.md) |
 | 复建总装、核对光轴和全行程 | [三维装配与图册](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | 标尺寸、公差、孔、螺纹和镭雕 | [二维制图](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
 | 区分工程审阅和加工交付 | [加工包与复验](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
 | 实物建模和验收 | [Realization](plugins/hksop-optics/hksop/standards/realization.md) |
 
-六份规范也通过 MCP 资源提供。装配检查覆盖静态几何。动态行程、加工图和生产签署需分别核验。
+七份规范也通过 MCP 资源提供。装配检查覆盖静态几何。动态行程、加工图和生产签署需分别核验。
 
 ## 软件架构
 

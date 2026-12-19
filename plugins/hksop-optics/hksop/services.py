@@ -19,6 +19,7 @@ def _recommend(r):
     return {
         **selected,
         "candidates": ranked,
+        **({"selected": ranked[0]["id"] if ranked else None} if "aperture" in r else {}),
         "sku_order": [v["id"] for v in ranked],
         "profile_revision": profile["revision"],
         "scope": "catalog filters then local preferences",
@@ -353,7 +354,7 @@ ACTIONS = {
     "recommend": Action(
         "Filter optical candidates, then rank by profile. Pass sku_order to propose to freeze an order.",
         "kind wavelength_nm",
-        "filters project",
+        "filters project aperture",
         _recommend,
     ),
     "place_mirror": Action(

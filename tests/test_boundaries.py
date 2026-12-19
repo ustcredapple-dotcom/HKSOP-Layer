@@ -27,19 +27,29 @@ LAYERS = {
 }
 # A package is not a blanket license to depend on every sibling.
 PEERS = {
+    "engine.sizing": {"engine.entrance"},
+    "design.fanout": {"design.layout"},
     "drawing.preview": {"drawing.plan"},
     "realization.geometry": {"realization.scene"},
-    "realization.pipeline": {"realization.geometry", "realization.scene", "realization.binding"},
+    "realization.pipeline": {
+        "realization.geometry",
+        "realization.scene",
+        "realization.binding",
+        "realization.clearance",
+        "realization.alternatives",
+    },
+    "realization.alternatives": {"realization.matching"},
     "realization.session": {"realization.pipeline"},
     "library.records": {"library.motion"},
     "preferences.interview": {"preferences.policy"},
     "storage.profiles": {"storage.local"},
     "storage.library": {"storage.local"},
     "language.compiler": {"language.core"},
+    "library.kits": {"library.aperture"},
     "library.models": {"library.aom", "library.kits"},
     "language.tuning": {"language.core"},
     "engine.pipeline": set(),
-    "engine.point": {"engine.pipeline"},
+    "engine.point": {"engine.pipeline", "engine.entrance"},
     "engine.tuning": {
         "engine.linear",
         "engine.point",
@@ -52,7 +62,7 @@ PEERS = {
     "engine.solver": {"engine.linear"},
     "engine.analysis": {"engine.point", "engine.pipeline", "engine.solver"},
     "design.search": {"design.document"},
-    "design.synthesis": {"design.document", "design.layout"},
+    "design.synthesis": {"design.fanout", "design.document", "design.layout"},
 }
 METADATA = {"__version__", "__author__", "__license__", "__all__", "VERSION"}
 

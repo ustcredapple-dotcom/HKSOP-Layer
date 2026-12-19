@@ -30,7 +30,7 @@ def describe():
     return [
         schema(
             "realize",
-            "Run ordered logic → mounted kit plan → STEP readback and verification. Supply a graph and physical placement. Stop early with through. Read files with read_artifact using bundle_id.",
+            "Run ordered logic → mounted kit plan → STEP readback and verification. Supply a graph and placement. Use stations with auto=true and optional search.movable for matched kits, re-layout and rechecking. Stop early with through. Read files with read_artifact using bundle_id.",
             "document",
             document="object",
             placement="object",
