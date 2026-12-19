@@ -86,6 +86,7 @@ Run `hksop tune --example double_pass` to inspect `O.power` and `O.freqShift` un
 | --- | --- |
 | Interview a new user and update preferences | `interview` · `feedback` |
 | Rank eligible SKUs, inspect parts and screen mechanical presets | `recommend` · `components` · `adjustment` |
+| Find adjacent post holes and a reversible slide setting from port vectors | [`place_mirror`](plugins/hksop-optics/skills/optical-design/references/layout.md#find-a-post-position-from-port-vectors) |
 | Describe a problem and look up available physics | `example` · `validate` · `query` |
 | Find candidates, check a specific part and share an instance | `select` · `check_part` · `bind` |
 | Edit a graph without losing its constraints | `create` · `replace` · `merge` · `set_factors` · `rollback` |
@@ -94,7 +95,7 @@ Run `hksop tune --example double_pass` to inspect `O.power` and `O.freqShift` un
 | Infer RF tunability, verify joint ranges and recover stage settings | [`tune`](plugins/hksop-optics/skills/optical-design/references/tuning.md) |
 | Inspect a large result or retrieve a drawing and parts list | `read_result` · `artifact` |
 
-Use `hksop tools` for the 19 reproducible operations and five local services. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
+Use `hksop tools` for the 19 reproducible operations and six local services. The last two tools operate on the MCP session cache. Tools accept JSON data only. MCP does not open a network port or accept filesystem paths. See the [agent workflow](plugins/hksop-optics/skills/optical-design/SKILL.md) for result references and pagination.
 
 ### How does an agent try a new topology?
 

@@ -86,6 +86,7 @@ hksop verify review
 | --- | --- |
 | 初次调研与后续偏好变更 | `interview` · `feedback` |
 | 优先选型、查询器件档案、筛选预调机构 | `recommend` · `components` · `adjustment` |
+| 从端口矢量求单镜反射点，自动比较相邻柱位、正装与反装 | [`place_mirror`](plugins/hksop-optics/skills/optical-design/references/layout.md#find-a-post-position-from-port-vectors) |
 | 描述问题，查询能改变某个矢量分量的操作 | `example` · `validate` · `query` |
 | 查找候选型号，校核规格，绑定共用实物 | `select` · `check_part` · `bind` |
 | 保留约束，局部修改或回退光路 | `create` · `replace` · `merge` · `set_factors` · `rollback` |
@@ -94,7 +95,7 @@ hksop verify review
 | 推导射频可调性，检查联合范围，反求各阶段设定 | [`tune`](plugins/hksop-optics/skills/optical-design/references/tuning.md) |
 | 按需读取长结果，提取图纸和器件清单 | `read_result` · `artifact` |
 
-用 `hksop tools` 查看 19 项可复算操作和 5 项本地服务的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
+用 `hksop tools` 查看 19 项可复算操作和 6 项本地服务的输入格式。最后两项工具专用于 MCP 会话缓存。工具接收 JSON 数据，MCP 不监听网络端口，也不接受本机文件路径。结果引用与分页方式见 [AI 调用指南](plugins/hksop-optics/skills/optical-design/SKILL.md)。
 
 ### AI 怎样尝试一种新光路？
 

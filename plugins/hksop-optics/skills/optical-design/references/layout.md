@@ -63,3 +63,24 @@ Provide one unbound mapping with one input and 2–32 ordered outputs. Set deliv
 Required settings are `board_mm`, `spacing_mm` and boolean `independent_power`. Spacing fixes the Euclidean distance between the **last two** output centers. Optional `output_positions_mm` supplies one center per output in order. Choose `+x`, `-x`, `+y` or `-y` for `direction`. Set `steering` to require or exclude mirror pairs, or omit it to try both. Override `sizes` by kind or instance ID before rotation. Default gap, margin and beam radius are 3, 5 and 1 mm. Both tools default to a budget of 4096. The synthesis budget covers all layout trials together.
 
 Contradictory power bounds or insufficient available power return `fail`. Exhausting the candidate family returns `unknown`. A returned `design` with `nominal: "pass"` satisfies the modeled working point. Overall `state` stays `unknown`. Inspect `output_mw`, `angles_deg`, `power_balance`, `trials` and `unresolved`. Rank applies locally. Confirm optical losses, mounting, internal gate clearance, adjustment range and proxy data before use. Neither tool releases manufacturing.
+
+## Find a post position from port vectors
+
+Use `place_mirror` before declaring a translation out of range for a single horizontal turn on a post. Send the original reference points and propagation directions. Do not prescribe an intermediate point, a hole group, a base angle or a reading. This example uses two unit directions at a common height.
+
+```json
+{
+  "Vin":  {"p_mm": [71, 115, 62.5], "dir": [0.6, -0.8, 0]},
+  "Vout": {"p_mm": [119, 99, 62.5], "dir": [0.6, 0.8, 0]},
+  "C": {"board_mm": [200, 150], "pitch_mm": 12.5,
+        "edge_to_first_hole_mm": 12.5, "occupied_holes_mm": []}
+}
+```
+
+Run `hksop place_mirror request.json` or use the same MCP tool. The board origin is the lower left of its top face, +Z up. The service intersects the input ray and the back-projected output ray, tests a cardinal mirror normal and traces to the plane at `Vout.p_mm` normal to `Vout.dir`. The geometric checks accept `port_tol_mm`, `angular_tol_deg`, `min_height_mm`, `nominal_axis_mm` and `allowed_height_deviation_mm`. The centered carrier must fit the row directly. No transverse offset or off-center mirror hit is used to extend travel.
+
+The model assumes a square M6 post with holes at (±pitch, ±pitch) about its axis. Set `post_width_mm` (default 35), `min_body_edge_mm`, `occupied_holes_mm` (XY pairs) and `allowed_base_yaw_deg` for the actual board. Use a matching attached library. The service checks the local grid report and the record's translation limits. Reversal also needs a symmetric interface, a linked reverse reference pose, clearance samples and two available adjacent post sites. The post, base and slide rotate together. The carrier and optical normal stay fixed. Full model hashes are checked separately by `audit-library`.
+
+- By default the service tests both bracketing positions along the mirror tangent. Set `allow_reindex` or `allow_reverse` to false to forbid the corresponding operation. The initial site is the preceding grid point along the forward feed. Use `translational_axis` to restrict the world direction to X, Y, +X, −X, +Y or −Y (ASCII signs). Preserve explicit constraints.
+- Inspect `trials` for rejected alternatives. Among feasible candidates the smallest nonnegative reading wins, then forward mounting, then record ID. The signed world motion is `displacement_mm`. Read `anchor_mm` as the post axis and `holes_mm` as the four board fasteners. At zero carrier yaw the mirror faces +Y.
+- A missing library returns `unconfigured`. No supported solution returns `unknown`. A `candidate` covers the ray geometry, post placement and motion screen only. Review `unverified_fields`, installed height, locking access, actual power, aperture and full interference in the assembly. Use `adjustment` for a fixed mechanical reading or another motion axis.

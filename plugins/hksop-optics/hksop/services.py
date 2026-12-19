@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from hksop import tools
 from hksop.language import core
-from hksop.library import motion, records
+from hksop.library import motion, post_grid, records, reflection
 from hksop.preferences import interview, policy
 from hksop.storage import library, profiles
 
@@ -152,6 +152,103 @@ def _adjustment(r):
     )
 
 
+def _place_mirror(r):
+    c = r["C"]
+    core.keys(
+        c,
+        "board_mm pitch_mm edge_to_first_hole_mm",
+        "thread mount post_width_mm min_body_edge_mm occupied_holes_mm allowed_base_yaw_deg "
+        "translational_axis allow_reindex allow_reverse mandatory_continuous_axes live "
+        "base top height_mm stack_mm accuracy nominal_axis_mm allowed_height_deviation_mm "
+        "min_height_mm angular_tol_deg port_tol_mm center_tol_mm frame other_axes preset "
+        "medium_index power_model radial_guard_mm gaussian_multiplier",
+    )
+    optics = reflection.solve(r["Vin"], r["Vout"], c)
+    result = dict(
+        state="unknown",
+        optics=optics,
+        selected=None,
+        trials=[],
+        scope="Single horizontal reflection, centered carrier, square M6 post grid. Post width defaults to 35 mm. Verify installed height, full envelopes, clearance, apertures and locking separately.",
+        unverified_fields=sorted(
+            c.keys()
+            & {
+                "frame",
+                "other_axes",
+                "preset",
+                "medium_index",
+                "power_model",
+                "radial_guard_mm",
+                "gaussian_multiplier",
+            }
+        ),
+        manufacturing_released=False,
+    )
+    if optics["state"] != "candidate":
+        return result
+    root = library.attached()
+    if root is None:
+        return dict(result, state="unconfigured")
+    revision, index, _ = library.read(root)
+    result["revision"] = revision
+    blocked = records.blockers(index)
+    limits = {
+        k: c[k] for k in ("live", "base", "top", "stack_mm", "height_mm", "accuracy") if k in c
+    }
+    for key, row in sorted(index.items()):
+        spec = row["interfaces"].get("motion", {})
+        if spec.get("axis") != "translation" or spec.get("mount") != "post":
+            continue
+        if blocked[key] or row["status"] != "review" or spec.get("hold"):
+            result["trials"].append(
+                dict(id=key, state="blocked", reasons=["Record excluded from recommendations"])
+            )
+            continue
+        grid = library.grid_evidence(root, row)
+        if not grid:
+            result["trials"].append(
+                dict(id=key, state="unknown", reasons=["No verified post grid data"])
+            )
+            continue
+        for pose in post_grid.poses(optics["point_mm"], optics["normal_az_deg"], c, grid):
+            test = motion.evaluate(
+                spec,
+                dict(
+                    axis="translation",
+                    value=pose["reading_mm"],
+                    mode="continuous",
+                    mount="post",
+                    **limits,
+                ),
+            )
+            pose["reasons"].extend(test["reasons"])
+            state = (
+                "incompatible"
+                if pose["reasons"] and test["state"] == "candidate"
+                else test["state"]
+            )
+            result["trials"].append(
+                dict(
+                    id=key,
+                    revision=row["revision"],
+                    state=state,
+                    **pose,
+                    evidence_sha256=grid["evidence_sha256"],
+                    orientation_sha256=grid["orientation_sha256"],
+                    bases=spec.get("bases"),
+                    top=spec.get("top"),
+                    limitations=row["limitations"],
+                )
+            )
+    feasible = [p for p in result["trials"] if p["state"] == "candidate"]
+    if feasible:
+        result["selected"] = min(
+            feasible, key=lambda p: (p["reading_mm"], p["orientation"] == "reverse", p["id"])
+        )
+        result["state"] = "candidate"
+    return result
+
+
 @dataclass(frozen=True)
 class Action:
     description: str
@@ -175,6 +272,17 @@ class Action:
 
 FIELDS = {
     **tools.PARAMS,
+    "Vin": tools.field(
+        "object", "Input reference point p_mm and unit propagation vector dir, both XYZ."
+    ),
+    "Vout": tools.field(
+        "object", "Output reference point p_mm and outgoing unit propagation vector dir, both XYZ."
+    ),
+    "C": tools.field(
+        "object",
+        "board_mm, pitch_mm and edge_to_first_hole_mm. Optional occupied_holes_mm, allowed_base_yaw_deg, translational_axis, allow_reindex, allow_reverse and tolerances.",
+    ),
+    "title": tools.field("string", "Optional request title."),
     "conversation_id": tools.field(
         "string",
         "Stable opaque ID of the current conversation. Reuse it within the same conversation.",
@@ -225,7 +333,9 @@ FIELDS = {
         "string", "Prefer a documented use case within a kind. Alternatives remain visible."
     ),
     "query": tools.field("string", "Substring of ID, name or model."),
-    "id": tools.field("string", "Return one complete local record; omit all other fields."),
+    "id": tools.field(
+        "string", "Local record ID for components, optional request label for place_mirror."
+    ),
 }
 ACTIONS = {
     "interview": Action(
@@ -246,8 +356,14 @@ ACTIONS = {
         "filters project",
         _recommend,
     ),
+    "place_mirror": Action(
+        "Solve one horizontal turn from port vectors. Search adjacent post holes and verified reversed mounts automatically, preserving mirror orientation. No preset value required.",
+        "Vin Vout C",
+        "id title",
+        _place_mirror,
+    ),
     "adjustment": Action(
-        "Screen mechanical presets, not optical deflection. requirements: axis yaw/pitch (deg) or translation (mm), value, optional mode, mount, live, base, top, height_mm, stack_mm, accuracy.",
+        "For port vectors and a post grid use place_mirror. Screen mechanical presets. requirements: axis yaw/pitch (deg) or translation (mm), value, optional mode, mount, live, base, top, height_mm, stack_mm, accuracy.",
         "requirements",
         "",
         _adjustment,
