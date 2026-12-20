@@ -154,8 +154,14 @@
       "aperture_mm": 22,
       "preset_deg": null,
       "base_deg": null,
-      "step_sha256": "5ab7cfd6e0d322f433fb80e11cd7eeb8ed45528f6984f2de792058c48be1665f",
-      "revision": "M1"
+      "step_sha256": "15720cd37c09336a7441184d9b3c819304dbb3cf3ae8ba88e2d9f2dc9fa35e1d",
+      "revision": "R2",
+      "plate_id": "FM01_Plate",
+      "plate_sha256": "d97c7b5c6daec02d94cab5fe41a86271d606349f1c815e5703fdf791ed30983e",
+      "indexed_yaw_deg": 45,
+      "shoulder_mm": [8, 2, 2],
+      "shoulder_face_offset_mm": 6.35,
+      "flip_deg": 0
     },
     "FM-OUT": {
       "family": "FM01",
@@ -202,8 +208,14 @@
       "aperture_mm": null,
       "preset_deg": null,
       "base_deg": null,
-      "step_sha256": "374d27dcbea55c195877c3a5c57e1a4988091ed57ab1ecaf545982c5d3dac131",
-      "revision": "M1",
+      "step_sha256": "d6c3c95000b0c5b22df3c055cb8adc79417aa6b7b123d38d2e8573bdd4d5b8dc",
+      "revision": "R2",
+      "plate_id": "FM01_Plate",
+      "plate_sha256": "d97c7b5c6daec02d94cab5fe41a86271d606349f1c815e5703fdf791ed30983e",
+      "indexed_yaw_deg": 45,
+      "shoulder_mm": [8, 2, 2],
+      "shoulder_face_offset_mm": 6.35,
+      "flip_deg": 90,
       "parked_center_mm": [
         17.960512242138304,
         -17.960512242138304,

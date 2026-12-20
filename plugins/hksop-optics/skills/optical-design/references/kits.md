@@ -5,11 +5,19 @@ Use `select` with `kind: "kit"` and a null wavelength for the bundled poses. Eac
 | Kit SKU | Installed hardware | Output order | Reference aperture |
 | --- | --- | --- | --- |
 | `XYC1-XY50`, `XYC1-XY800` | H25, XYC1 and CS30-XY1D | T | 50 µm or 800 µm |
-| `FM-IN`, `FM-OUT` | H12.5, FM01 and TMF-90 | R in, T out | 22 mm on the inserted mirror |
+| `FM-IN`, `FM-OUT` | H12.5, FM01-R2 and TMF-90 | R in, T out | 22 mm on the inserted mirror |
 | `AC-0`, `AC-N13`, `AC-N2`, `AC-LP` | H12.5, AI21C, DC1F_R4 and MT-FLF1S | T, R | 11 mm or 18 mm for LP |
 | `LL-UMA1-N13`, `LL-UMA1-N2`, `LL-UMA1-LP` | H12.5, AI21C, UMA1-R10 S5 and LOUC1-LL | T, R | 11 mm or 18 mm for LP |
 
 These four families have a nominal 62.5 mm beam height and four 6.4 mm bores on a 25 mm square. The hole coordinates, datum and envelope use the center of the post at the seating plane as origin. The LL reference face sits 0.093406 mm forward along its normal and 0.0038 mm to the side. Use `datum_mm` for each installed pose. N13 and N2 preset the stage at −9.217474° and +9.217474°. LP uses −1.8° on a −90° base. Coordinate transforms already include those rotations.
+
+## FM01 flip mount
+
+Both poses use the same `FM01_Plate` at revision `R2`. Seat the back face of the fixed TMF-90 base against the integral 8 × 2 × 2 mm shoulder and secure the M4 screw at hole B. The seating face is 6.35 mm from the screw axis. The dowel indexes the plate to H12.5. Check seating and optical alignment after tightening.
+
+The plate sets a nominal 45° azimuth in the local frame (`indexed_yaw_deg`). The optical normal already includes this angle. Use `yaw_deg` only for rotation of the whole station on the board. The mount's own detents select `flip_deg` of 0° (`FM-IN`) or 90° (`FM-OUT`). The shoulder stays fixed in both poses.
+
+Check `plate_sha256` against the standalone adapter and `step_sha256` against the selected complete assembly. Rebind older maps and replace both M1 assemblies together. Keep the post location, hole pattern, optical datum and swept envelope unchanged.
 
 ## Additional poses
 

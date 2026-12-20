@@ -85,13 +85,31 @@ class StandardKits(unittest.TestCase):
             self.assertTrue(restored["trace"]["inside_domain_and_windows"])
             self.assertEqual(restored["trace"]["outputs"]["T"]["dx"], x)
 
+    def test_both_flip_poses_share_the_indexed_plate(self):
+        filters = dict(family="FM01", revision="R2", indexed_yaw_deg=45)
+        rows = run("select", dict(kind="kit", wavelength_nm=None, filters=filters))["candidates"]
+        self.assertEqual({r["sku"]: r["flip_deg"] for r in rows}, {"FM-IN": 0, "FM-OUT": 90})
+        self.assertEqual(len({r["plate_sha256"] for r in rows}), 1)
+        for r in rows:
+            self.assertRegex(r["plate_sha256"], "^[a-f0-9]{64}$")
+            self.assertEqual(r["plate_id"], "FM01_Plate")
+            self.assertIn(r["plate_id"], r["assembly"])
+            self.assertEqual(r["shoulder_mm"], [8, 2, 2])
+            self.assertEqual(r["shoulder_face_offset_mm"], Q(127, 20))
+            self.assertEqual(r["datum_mm"], [0, 0, Q(125, 2)])
+            self.assertFalse(r["manufacturing_released"])
+            self.assertEqual(kits.check_part(r["sku"], {"revision": "M1"})["state"], "fail")
+
     def test_flip_ports_and_sweep(self):
         active, parked = pose("FM-IN"), pose("FM-OUT")
         self.assertEqual(active["record"]["directions"], {"R": [0, 1, 0]})
         self.assertEqual(parked["record"]["directions"], {"T": [-1, 0, 0]})
         self.assertIsNone(parked["record"]["normal"])
         self.assertEqual(active["layout_node"]["size_mm"], parked["layout_node"]["size_mm"])
-        self.assertGreater(active["layout_node"]["size_mm"][1], 52)
+        self.assertEqual(active["layout_node"]["ports"], parked["layout_node"]["ports"])
+        width, depth = active["layout_node"]["size_mm"]
+        self.assertAlmostEqual(width, 52.22, places=6)
+        self.assertAlmostEqual(depth, 52.85, places=6)
         with self.assertRaises(ValueError):
             pose("FM-IN", optics={"beam_radius_um": 5200})
         self.assertTrue(

@@ -19,7 +19,10 @@ _NOTES = {
     "WPC2": "Underside only. Ideal plates at a common optical datum. Check screw engagement and plate order.",
     "OBJ-P3": "Side mount. Reference objective only. Aperture, preload, retention and synchronous drive unverified.",
     "XYC1": "Circular reference aperture. Check XY travel, retainer engagement and open CAD surfaces.",
-    "FM01": "Two discrete poses. Check return repeatability and the complete sweep before moving.",
+    "FM01": (
+        "Seat the fixed TMF-90 base against the FM01-R2 shoulder for nominal 45° yaw. "
+        "Check seating, return repeatability and sweep clearance in the installed layout."
+    ),
     "AC": "Unloaded preset only. Verify the retainer and the installed filter.",
     "LL-UMA1": "S5 indexing. Open CAD surfaces. Verify pin fit, filter retention, trim and locking.",
 }
