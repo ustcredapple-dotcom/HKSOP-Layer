@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from hksop import services
-from hksop.library import records
+from hksop.library import adjustments, records
 from hksop.storage import library
 
 
@@ -90,6 +90,62 @@ class LibraryTests(unittest.TestCase):
         result = services.dispatch("adjustment", {"requirements": {"axis": "yaw", "value": 2}})
         self.assertFalse(result["candidates"])
         self.assertEqual(result["withheld"][0]["state"], "blocked")
+
+    def test_reviewed_mechanism_has_a_separate_geometry_result(self):
+        row = adjustments.get("AI21-C-R1")
+        request = {"requirements": {"axis": "yaw", "value": 45, "post_clock_deg": 270}}
+        offline = services.dispatch("adjustment", request)
+        self.assertEqual(offline["state"], "unconfigured")
+        self.assertFalse(offline["candidates"])
+        self.assertIn(row["sku"], [r["sku"] for r in offline["withheld"]])
+
+        kit = dict(
+            self.kit,
+            id=row["record_id"],
+            model=row["sku"],
+            revision=row["revision"],
+            kind="adjustment",
+            physics={"adjustment_sku": row["sku"]},
+            geometry={"placementAllowed": False},
+            interfaces={"motion": adjustments.specification(row)},
+            status="blocked",
+            limitations=["Check locking"],
+            assets=[
+                dict(self.asset, sha256=row["step_sha256"]),
+                dict(self.asset, role="mesh", extension="glb", sha256=row["mesh_sha256"]),
+            ],
+        )
+        # Attachment metadata only. Do not claim that these assets have been audited.
+        self.document["records"].append(kit)
+        with (
+            patch.object(library, "attached", return_value=self.root),
+            patch.object(library, "read", return_value=("r1", records.index(self.document), {})),
+        ):
+            result = services.dispatch("adjustment", request)
+        self.assertFalse(result["candidates"])
+        (entry,) = result["withheld"]
+        self.assertEqual(entry["state"], "blocked")
+        self.assertEqual(entry["geometry_state"], "candidate")
+        self.assertEqual([s["mirror_height_mm"] for s in entry["settings"]], [62.5, 75])
+        for fields in [
+            dict(id="another"),
+            dict(status="review"),
+            dict(revision="R0"),
+            dict(geometry={"placementAllowed": True}),
+            dict(interfaces={"motion": dict(kit["interfaces"]["motion"], hold=False)}),
+            dict(assets=[self.asset]),
+            dict(assets=[kit["assets"][0], dict(kit["assets"][1], sha256="1" * 64)]),
+        ]:
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                records.validate(dict(kit, **fields))
+
+    def test_preview_mesh_cannot_replace_a_step(self):
+        self.assertTrue(
+            records.filename(dict(self.asset, role="mesh", extension="glb")).endswith(".glb")
+        )
+        for role in ("step", "drawing", "evidence"):
+            with self.subTest(role=role), self.assertRaises(ValueError):
+                records.filename(dict(self.asset, role=role, extension="glb"))
 
     def test_invalid_motion_not_accepted(self):
         self.kit["interfaces"]["motion"] = {"mode": "indexed"}

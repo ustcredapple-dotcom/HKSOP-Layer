@@ -122,6 +122,7 @@ Use `size_optics` to intersect candidates across visits. Automatic stations in `
 | --- | --- |
 | Interview a new user and update preferences | `interview` · `feedback` |
 | Rank eligible SKUs, inspect parts and screen mechanical presets | `recommend` · `components` · `adjustment` |
+| Find a coarse datum, fine angle and mirror normal for a mechanical preset | [`adjustment_map`](plugins/hksop-optics/skills/optical-design/references/adjustments.md) |
 | Find adjacent post holes and a reversible slide setting from port vectors | [`place_mirror`](plugins/hksop-optics/skills/optical-design/references/layout.md#find-a-post-position-from-port-vectors) |
 | Describe a problem and look up available physics | `example` · `validate` · `query` |
 | Find candidates, check a specific part and share an instance | `size_optics` · `select` · `check_part` · `bind` |
@@ -162,6 +163,16 @@ echo '{"sku":"LL-UMA1-N13"}' | hksop kit_map
 echo '{"sku":"VB6-F45"}' | hksop kit_map
 echo '{"sku":"VB6-R4"}' | hksop support_map
 ```
+
+The [AI21 and L50 presets](plugins/hksop-optics/skills/optical-design/references/adjustments.md) are available offline. Try an absolute mechanical yaw of +22.5° on the 12.5 mm direct mount.
+
+```sh
+echo '{"kind":"adjustment","wavelength_nm":null}' | hksop select
+echo '{"kind":"adjustment","wavelength_nm":null,"sku":"AI21-D-R1","filters":{"mount":"board"}}' | hksop check_part
+echo '{"sku":"AI21-D-R1","requirements":{"axis":"yaw","value":22.5}}' | hksop adjustment_map
+```
+
+Two settings reach the same angle. M4-1 uses 0° + 22.5° and M4-2 uses 45° − 22.5°. Only M4-1 matches the registered STEP pose. All three R1 assemblies remain **blocked** for automatic placement. Inspect `withheld` in `adjustment` for the reasons.
 
 The plugin includes the optical catalog. Attach a separate library for STEP models, drawings, mounting interfaces and kit BOMs. Teams can set priorities by use case. Personal preferences stay in the host account. Agents ask about trade-offs during the first one or two design conversations and capture later changes without reading past chats.
 

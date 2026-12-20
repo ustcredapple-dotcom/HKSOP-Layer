@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from hksop import tools
 from hksop.language import core
-from hksop.library import motion, post_grid, records, reflection
+from hksop.library import adjustments, motion, post_grid, records, reflection
 from hksop.preferences import interview, policy
 from hksop.storage import library, profiles
 
@@ -114,7 +114,14 @@ def _adjustment(r):
     )
     root = library.attached()
     if root is None:
-        return {"state": "unconfigured", "manufacturing_released": False}
+        # Offline inspection remains possible without presenting a real inventory.
+        previews = [
+            tools.run("adjustment_map", dict(sku=row["sku"], requirements=target))
+            for row in adjustments.select({"axis": target["axis"]})
+        ]
+        return dict(
+            state="unconfigured", candidates=[], withheld=previews, manufacturing_released=False
+        )
     revision, index, _ = library.read(root)
     blocked = records.blockers(index)
     candidates, withheld = [], []
@@ -122,7 +129,32 @@ def _adjustment(r):
         spec = row["interfaces"].get("motion")
         if not spec or spec.get("axis") != target["axis"]:
             continue
-        test = motion.evaluate(spec, target)
+        if "adjustment_sku" in row["physics"]:
+            # These records carry a verified static pose and a separate mounting table.
+            # A match in the table does not remove the engineering hold.
+            preview = tools.run(
+                "adjustment_map", dict(sku=row["physics"]["adjustment_sku"], requirements=target)
+            )
+            withheld.append(
+                dict(
+                    preview,
+                    id=row["id"],
+                    name=row["name"],
+                    revision=row["revision"],
+                    motion=spec,
+                    blocked_by=blocked[row["id"]],
+                    limitations=row["limitations"],
+                )
+            )
+            continue
+        test = motion.evaluate(
+            spec,
+            {k: v for k, v in target.items() if k not in ("adapter_face_mm", "post_clock_deg")},
+        )
+        if "adapter_face_mm" in target or "post_clock_deg" in target:
+            if test["state"] == "candidate":
+                test["state"] = "unknown"
+            test["reasons"].append("No registered face or post clock mapping")
         if row["status"] != "review" or blocked[row["id"]]:
             test["state"] = "blocked"
             test["reasons"].append("Record excluded from recommendations")
@@ -364,7 +396,7 @@ ACTIONS = {
         _place_mirror,
     ),
     "adjustment": Action(
-        "For port vectors and a post grid use place_mirror. Screen mechanical presets. requirements: axis yaw/pitch (deg) or translation (mm), value, optional mode, mount, live, base, top, height_mm, stack_mm, accuracy.",
+        "For port vectors and a post grid use place_mirror. Screen mechanical presets. Review-only mappings appear under withheld. Optional adapter_face_mm and post_clock_deg constrain registered presets. requirements: axis yaw/pitch (deg) or translation (mm), value, optional mode, mount, live, base, top, height_mm, stack_mm, accuracy.",
         "requirements",
         "",
         _adjustment,

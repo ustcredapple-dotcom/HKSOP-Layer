@@ -1,0 +1,222 @@
+{
+  "format": "HKSOP-Adjustments/1",
+  "common": {
+    "kind": "adjustment",
+    "revision": "R1",
+    "brand": "Custom",
+    "status": "blocked",
+    "manufacturing_released": false,
+    "top": "UMA1-R10-S5",
+    "adapter": "UMA1-R10",
+    "holder": "MT-AM1S5",
+    "nominal_blank_mm": [
+      25.4,
+      6
+    ],
+    "mode": "continuous",
+    "fine_range_deg": [
+      -22.5,
+      22.5
+    ],
+    "live": false,
+    "accuracy": null,
+    "side_retraction_mm": 0.5,
+    "step_angle_deg": 22.5,
+    "zero_normal": [
+      0,
+      1,
+      0
+    ],
+    "screw_head_gap_mm": 0.028,
+    "mirror_overlap_mm3": 0.547,
+    "limitations": [
+      "Nominal mirror intersects the S5 rear seat. Check the actual edge, screw head and clamping geometry.",
+      "Remove the holder and UMA1 before readjusting. Load capacity, repeatability and lock drift are unverified."
+    ],
+    "review_sha256": "22128592c7610f09181123f69a543162ee2480ac08b522ce62fb50f868f77206"
+  },
+  "upright": {
+    "coarse_deg": [
+      0,
+      45,
+      90,
+      135,
+      180,
+      225,
+      270,
+      315
+    ],
+    "slot_track_deg": [
+      -25,
+      25
+    ],
+    "nominal_slot_overlap_deg": 5,
+    "clocking_sha256": "e7c1ef40a1a02b7a364667e18e58776b1885a8feec95eadd0a4ba9ec4b98c9c5",
+    "mesh_angle_deg": 0,
+    "stack_mm": 12.5,
+    "scale_division_deg": 1,
+    "board_screws": 4,
+    "board_thread": "M6",
+    "board_pitch_mm": 25,
+    "foot_mm": [
+      35,
+      35
+    ],
+    "slot_zero_deg": 90,
+    "datum_to_mirror_mm": [
+      0,
+      0,
+      50
+    ],
+    "pivot_cad_mm": [
+      0,
+      0,
+      0
+    ]
+  },
+  "parts": {
+    "AI21-D-R1": {
+      "record_id": "ai21d-r1",
+      "mount": "board",
+      "axis": "yaw",
+      "axis_vector": [
+        0,
+        0,
+        1
+      ],
+      "bases": {
+        "M6-grid-25": {
+          "adapter_face_mm": 12.5,
+          "mirror_height_mm": 50,
+          "evidence": "assembly"
+        }
+      },
+      "lower_plate": {
+        "id": "D-L",
+        "step_sha256": "db0a1e1ea28fc665022599aa03d8a9ae7c6718bcee700095e327fb769da64313"
+      },
+      "upper_plate": {
+        "id": "D-U",
+        "step_sha256": "3eb4ac1bc594db79da3f59a6531ba6778b5c85a5a9e0c97a6fd8490b1a90eb39"
+      },
+      "step_sha256": "287397e43612b45e96cbdd1c11e3c2882af92d2a4c07511b6e79828a91a1ae07",
+      "mesh_sha256": "e409fe9f2e0030f67357e9f670d7c1bad3b5b87c6e3c1386bcf3fedd3ac5dfa9",
+      "limitations": [
+        "Verify M4 pull-out strength and the remaining wall. Keep the base fixed. Engage only one side screw."
+      ],
+      "slot_radius_mm": 7.3,
+      "slot_screw": "M4x8",
+      "slot_engagement_mm": 3.6,
+      "edge_web_mm": 0.7,
+      "lock_holes": 8,
+      "active_locks": 1,
+      "side_ports_deg": [
+        22.5,
+        157.5
+      ],
+      "datum": "board top",
+      "step_base": "M6-grid-25",
+      "step_coarse_deg": 0,
+      "scale": "absolute"
+    },
+    "AI21-C-R1": {
+      "record_id": "ai21c-r1",
+      "mount": "post",
+      "axis": "yaw",
+      "axis_vector": [
+        0,
+        0,
+        1
+      ],
+      "bases": {
+        "H12.5-B4-R3": {
+          "adapter_face_mm": 25,
+          "mirror_height_mm": 62.5,
+          "evidence": "assembly"
+        },
+        "H25-B6-R2": {
+          "adapter_face_mm": 37.5,
+          "mirror_height_mm": 75,
+          "evidence": "interface_only"
+        }
+      },
+      "lower_plate": {
+        "id": "C-L",
+        "step_sha256": "6c5dc970034335f75261707c8f18a6d764574bf321ed7951fdb3863f97d10097"
+      },
+      "upper_plate": {
+        "id": "C-U",
+        "step_sha256": "2f13f2176d99845d697061160e722d8d38ae0dd0174252c6f1b711f73fd3d489"
+      },
+      "step_sha256": "2a3a0bd165962674ea1efe78af21c97ac4d5920f08431569368951c1c5cb59b4",
+      "mesh_sha256": "7087ff258f5a18c368b0d11b73ef9fe0375127937320e13f63a8a6726fb16c01",
+      "limitations": [
+        "Check M6 head clearance. Remounting the post changes the datum and requires realignment.",
+        "The H25 interface was checked separately. No H25 mounted assembly is registered."
+      ],
+      "slot_radius_mm": 8.5,
+      "slot_screw": "M4x14",
+      "m6_radial_gap_mm": 0.178,
+      "side_ports_deg": [
+        -35
+      ],
+      "datum": "post top",
+      "step_base": "H12.5-B4-R3",
+      "step_coarse_deg": 45,
+      "post_clocks_deg": [
+        0,
+        90,
+        180,
+        270
+      ],
+      "post_pairs_deg": [
+        0,
+        135
+      ],
+      "scale": "relative"
+    },
+    "L50-UP-C-R1": {
+      "record_id": "l50-up-ai21c-r1",
+      "mount": "side",
+      "axis": "pitch",
+      "axis_vector": [
+        1,
+        0,
+        0
+      ],
+      "bases": {
+        "L50-R0": {
+          "adapter_face_mm": null,
+          "mirror_height_mm": 62.5,
+          "evidence": "assembly"
+        }
+      },
+      "lower_plate": {
+        "id": "C-L",
+        "step_sha256": "6c5dc970034335f75261707c8f18a6d764574bf321ed7951fdb3863f97d10097"
+      },
+      "upper_plate": {
+        "id": "C-U-L50",
+        "step_sha256": "0973d39751812527fd727b0168d55e7a299e37211446aec6d9271c11b8eb24dc"
+      },
+      "step_sha256": "9de17883a7c7cff10b05ca0ebf9dff2a7e2f5b6f9591416e1dbc818fa33f4873",
+      "mesh_sha256": "ab73dede087bcb0135257030ef494ba323285e8c96cbfe9d8164c934e2b7602d",
+      "limitations": [
+        "Use the top-access upper plate only. Check key access, gravity sag and cantilever deflection."
+      ],
+      "mesh_angle_deg": 22.5,
+      "coarse_deg": [
+        0
+      ],
+      "pivot_cad_mm": [
+        -50,
+        0,
+        62.5
+      ],
+      "datum": "L50 wall pivot",
+      "step_base": "L50-R0",
+      "step_coarse_deg": 0,
+      "tool_top_z_mm": 108.509
+    }
+  }
+}

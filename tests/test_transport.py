@@ -102,6 +102,15 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data["state"], "invalid")
         return data
 
+    async def test_mechanical_presets_over_stdio(self):
+        await self.initialize()
+        req = {"sku": "AI21-D-R1", "requirements": {"axis": "yaw", "value": 22.5}}
+        response = (await self.call("adjustment_map", req))["result"]
+        self.assertEqual(response["state"], "blocked")
+        self.assertFalse(response["manufacturing_released"])
+        self.assertEqual([s["lock_hole"] for s in response["settings"]], ["M4-1", "M4-2"])
+        self.assertEqual([s["step_pose_matches"] for s in response["settings"]], [True, False])
+
     async def test_aperture_rule_and_selection_over_stdio(self):
         await self.initialize()
         guide = await self.rpc("resources/read", {"uri": "hksop://standards/engineering/aperture"})

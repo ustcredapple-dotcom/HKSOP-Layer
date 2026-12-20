@@ -16,7 +16,7 @@ from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.engine.tuning import tune
 from hksop.language import core
-from hksop.library import catalog, kits, models, supports
+from hksop.library import adjustments, catalog, kits, models, supports
 
 
 # Every port is declared once. The same contract is checked for non-MCP callers.
@@ -108,7 +108,9 @@ PARAMS = {
     "expected_rev": field("string", "Reject edits to an unexpected revision."),
     "rev": field("string", "Revision to restore from this design's history."),
     "name": field("string", "New map name or example identifier."),
-    "kind": field("string", "Catalog kind, e.g. mirror, mount, lens, hwp, pbs, coupler or aom."),
+    "kind": field(
+        "string", "Catalog kind, e.g. mirror, mount, adjustment, lens, hwp, pbs, coupler or aom."
+    ),
     "field": field("string", "Vector component, e.g. da, power, s1, freqShift."),
     "optics": field(
         "object",
@@ -191,6 +193,20 @@ def _parts(r):
     args = {k: v for k, v in r.items() if k not in ("filters", "aperture")}
     filters = r.get("filters", {})
     core.check(not filters.keys() & {"kind", "sku", "wavelength_nm"}, "reserved filter")
+    if r["kind"] == "adjustment":
+        core.check(
+            r["wavelength_nm"] is None and "aperture" not in r,
+            "Mechanical presets need a null wavelength and no aperture",
+        )
+        if "sku" in r:
+            return adjustments.check_part(r["sku"], filters)
+        rows = adjustments.select(filters)
+        return dict(
+            candidates=rows,
+            matched=len(rows),
+            scope="Review geometry only. Blocked assemblies cannot be placed.",
+            manufacturing_released=False,
+        )
     if r["kind"] == "support":
         core.check(
             r["wavelength_nm"] is None and "aperture" not in r,
@@ -309,6 +325,12 @@ TOOLS = {
         "",
         kits.piezo_target,
     ),
+    "adjustment_map": Tool(
+        "Find nominal coarse and fine settings, mounting holes, heights and mirror normals for review-only adjustments. Supply requirements.axis and absolute mechanical value (deg). Never releases a blocked assembly.",
+        "sku requirements",
+        "",
+        adjustments.adjustment_map,
+    ),
     "support_map": Tool(
         "Map mechanical mounting faces, active holes and spare positions. Use select kind support for IDs.",
         "sku",
@@ -322,7 +344,7 @@ TOOLS = {
         _kit_map,
     ),
     "select": Tool(
-        "Find standard HKSOP assemblies (kind kit or support, null wavelength) or LBTEK candidates. Verify physical fit.",
+        "Find standard HKSOP assemblies (kind kit, support or adjustment, null wavelength) or LBTEK candidates. Verify physical fit.",
         "kind wavelength_nm",
         "filters aperture",
         _parts,

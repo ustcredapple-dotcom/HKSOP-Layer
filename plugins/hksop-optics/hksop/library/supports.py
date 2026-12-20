@@ -4,6 +4,7 @@ from copy import deepcopy
 from fractions import Fraction as Q
 
 from hksop.language import core
+from hksop.library import nominal
 
 
 def _wing(wall):
@@ -98,44 +99,12 @@ def get(sku):
     )
 
 
-def _matches(actual, expected):
-    # JSON bools must not compare equal to 0 or 1, even within a hole pattern.
-    if isinstance(actual, list):
-        return (
-            isinstance(expected, list)
-            and len(actual) == len(expected)
-            and all(_matches(a, b) for a, b in zip(actual, expected, strict=True))
-        )
-    if isinstance(actual, dict):
-        return (
-            isinstance(expected, dict)
-            and actual.keys() == expected.keys()
-            and all(_matches(v, expected[k]) for k, v in actual.items())
-        )
-    return actual == expected and isinstance(actual, bool) == isinstance(expected, bool)
-
-
 def select(filters):
-    return [
-        row
-        for row in map(get, sorted(_PARTS))
-        if all(k in row and _matches(row[k], v) for k, v in filters.items())
-    ]
+    return [row for row in map(get, sorted(_PARTS)) if nominal.matches(row, filters)]
 
 
 def check_part(sku, filters):
-    row = get(sku)
-    unknown = sorted(filters.keys() - row.keys())
-    conflicts = sorted(k for k in filters.keys() & row.keys() if not _matches(row[k], filters[k]))
-    return dict(
-        sku=sku,
-        kind="support",
-        state="fail" if conflicts else "unknown" if unknown else "pass",
-        scope="requested nominal support fields only",
-        conflicts=conflicts,
-        unknown=unknown,
-        manufacturing_released=False,
-    )
+    return nominal.check_part(get(sku), filters)
 
 
 def support_map(request):

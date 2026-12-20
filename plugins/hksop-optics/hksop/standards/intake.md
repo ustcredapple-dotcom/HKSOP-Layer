@@ -51,7 +51,7 @@ evidence/          可选，冻结设计的统计依据和缺项
 | status、limitations | review 是可供审阅的候选，reference 仅供查阅，blocked 必须说明阻止原因。标明缺图、缺数据、干涉、未标定、未装配或未核实的证据 |
 | manufacturing_released | 只允许 false。入库核验不签发生产许可 |
 
-用 `step` 存 STEP/STP，`drawing` 存同修订标注 PDF，`marking` 存打标 DXF/SVG，`dxf` 存普通 DXF，`top` 存 SVG/PNG 俯视图，`mesh` 存 STL。辅助图模用 `reference`，证据表和说明用 `evidence`（JSON、CSV、TXT、MD）。同一记录下资源按内容去重。给定真实文件，生成内容地址及可粘贴的 assets 条目：
+用 `step` 存 STEP/STP，`drawing` 存同修订标注 PDF，`marking` 存打标 DXF/SVG，`dxf` 存普通 DXF，`top` 存 SVG/PNG 俯视图，`mesh` 存 STL 或 GLB，仅用于预览。辅助图模用 `reference`，证据表和说明用 `evidence`（JSON、CSV、TXT、MD）。同一记录下资源按内容去重。给定真实文件，生成内容地址及可粘贴的 assets 条目：
 
 ```python
 from hashlib import file_digest
@@ -81,6 +81,8 @@ print(json.dumps(dict(role="step", sha256=digest, extension="step", bytes=source
 - 从板上方看绕竖直轴是 yaw，绕水平轴俯仰是 pitch，横向平移是 translation。角度用度，位移用 mm。机械角和光束偏转角分别计算。给出零位、转心和正方向。
 - mode 为 continuous 或 indexed。分度用 step，连续刻线不代表精度，定位误差经验证后才可填 accuracy。mount 为 board、post 或 side。stack_mm 为机构自身叠高，height_mm 仅用于确定整套配置的光心高度。缺失不猜。不同支撑高度分别核对。
 - 未证实可带载调节时不声明 live。已知干涉或禁用设 hold 为 true，并将记录标为 blocked。分别审查行程极限、锁紧件可达性、板面网格和装配顺序。双轴需求必须核验组合结构，不能把两个单轴的通过结果相加。
+
+对接内置 AI21 和 L50 预调机构时，先用 `select` 查询 `{"kind":"adjustment","wavelength_nm":null}`。以 `record_id` 和 `revision` 登记 `type=kit`、`kind=adjustment`，将公开型号写入 `physics.adjustment_sku`。按目录填写 `interfaces.motion`，`range` 取单档工作范围。保持 `status=blocked`、`hold=true`、`live=false` 和 `geometry.placementAllowed=false`。主装配只登记一份 `step`，可选一份 `mesh`，逐一匹配 `step_sha256` 和 `mesh_sha256`。其他姿态的 STEP 及评审报告 PDF 归入 `reference`，换档表归入 `evidence`。图模和 BOM 留在独立器件库。
 
 **要新增可以求解的光学型号**，还需在程序的 `library/lbtek.json` 登记可核实的 LBTEK 参数。用厂家 SKU 作键，保留 kind、brand、source、band_nm 以及对应类别的口径、焦距、射频或透过指标，未知值用 null。波长为 nm，口径和焦距为 mm，射频为 MHz。镜架单独声明转动系数、行程和代理关系。新增物理定律需在模型层实现、登记可查询操作，并测试单位、边界、守恒、反例和共享器件。仅在档案写入名称不会注册求解器或证明兼容。
 

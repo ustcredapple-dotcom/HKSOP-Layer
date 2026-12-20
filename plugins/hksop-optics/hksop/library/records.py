@@ -4,7 +4,7 @@ import re
 from graphlib import TopologicalSorter
 
 from hksop.language.core import check, keys, label
-from hksop.library import motion
+from hksop.library import adjustments, motion
 
 FORMAT = "HKSOP-Library/1"
 ROLES = {
@@ -13,7 +13,7 @@ ROLES = {
     "marking": {"dxf", "svg"},
     "dxf": {"dxf"},
     "top": {"svg", "png"},
-    "mesh": {"stl"},
+    "mesh": {"stl", "glb"},
     "reference": {"pdf", "svg", "png", "step", "stp", "dxf", "stl"},
     "evidence": {"json", "txt", "csv", "md"},
 }
@@ -25,6 +25,34 @@ def filename(asset):
     check(re.fullmatch("[a-f0-9]{64}", label(asset["sha256"])), "Expected lowercase SHA-256")
     check(type(asset["bytes"]) is int and asset["bytes"] > 0, "Invalid asset length")
     return asset["sha256"] + "." + asset["extension"]
+
+
+def _check_preset(record):
+    """A reviewed setting must never be attributed to a different set of solids."""
+    preset = adjustments.get(record["physics"]["adjustment_sku"])
+    check(
+        record["id"] == preset["record_id"]
+        and record["kind"] == "adjustment"
+        and record["type"] == "kit"
+        and record["revision"] == preset["revision"],
+        "Adjustment identity mismatch",
+    )
+    check(
+        record["status"] == preset["status"]
+        and record["geometry"].get("placementAllowed") is False,
+        "Review-only adjustment cannot be placed",
+    )
+    spec = record["interfaces"].get("motion")
+    check(
+        spec == adjustments.specification(preset) and spec["hold"] is True,
+        "Adjustment motion mismatch",
+    )
+    for role, field in (("step", "step_sha256"), ("mesh", "mesh_sha256")):
+        refs = [a["sha256"] for a in record["assets"] if a["role"] == role]
+        check(
+            refs == [preset[field]] if role == "step" else not refs or refs == [preset[field]],
+            f"Adjustment {role} revision mismatch",
+        )
 
 
 def validate(record):
@@ -52,6 +80,8 @@ def validate(record):
         check(record["limitations"], "Blocked record needs a reason")
     files = {filename(a) for a in record["assets"]}
     check(len(files) == len(record["assets"]), "Repeated asset")
+    if "adjustment_sku" in record["physics"]:
+        _check_preset(record)
     roles = {a["role"] for a in record["assets"]}
     if record["type"] == "kit" and record["status"] == "review":
         check(record["bom"] and "step" in roles and record["interfaces"], "Incomplete kit")

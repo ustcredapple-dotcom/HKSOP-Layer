@@ -124,6 +124,7 @@ echo '{"kind":"mirror","wavelength_nm":532,"aperture":{"radius_mm":5,"incidence_
 | --- | --- |
 | 初次调研与后续偏好变更 | `interview` · `feedback` |
 | 优先选型、查询器件档案、筛选预调机构 | `recommend` · `components` · `adjustment` |
+| 根据机械角求粗档、微调角和镜面法向 | [`adjustment_map`](plugins/hksop-optics/skills/optical-design/references/adjustments.md) |
 | 从端口矢量求单镜反射点，自动比较相邻柱位、正装与反装 | [`place_mirror`](plugins/hksop-optics/skills/optical-design/references/layout.md#find-a-post-position-from-port-vectors) |
 | 描述问题，查询能改变某个矢量分量的操作 | `example` · `validate` · `query` |
 | 查找候选型号，校核规格，绑定共用实物 | `size_optics` · `select` · `check_part` · `bind` |
@@ -164,6 +165,16 @@ echo '{"sku":"LL-UMA1-N13"}' | hksop kit_map
 echo '{"sku":"VB6-F45"}' | hksop kit_map
 echo '{"sku":"VB6-R4"}' | hksop support_map
 ```
+
+[AI21 与 L50 的机械预调参数](plugins/hksop-optics/skills/optical-design/references/adjustments.md)可离线查询。以安装面高 12.5 mm 的直装版为例，求机械方位角 +22.5° 的装法。
+
+```sh
+echo '{"kind":"adjustment","wavelength_nm":null}' | hksop select
+echo '{"kind":"adjustment","wavelength_nm":null,"sku":"AI21-D-R1","filters":{"mount":"board"}}' | hksop check_part
+echo '{"sku":"AI21-D-R1","requirements":{"axis":"yaw","value":22.5}}' | hksop adjustment_map
+```
+
+有两种装法。M4-1 对应 0° 档加 22.5°，M4-2 对应 45° 档减 22.5°。只有前者与登记的 STEP 姿态一致。三套 R1 机构均**暂停自动装配**，可在 `adjustment` 的 `withheld` 中查看原因。
 
 光学目录随插件安装。真实 STEP、加工图、安装接口和套件 BOM 通过独立的私有器件库接入。团队按用途设定基础顺序，个人偏好单独保存在宿主侧。首次使用由 AI 主动了解取舍，第二次只补缺项，日后出现明确变化再更新。插件不会扫描其他对话。
 

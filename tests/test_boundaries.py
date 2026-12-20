@@ -27,6 +27,8 @@ LAYERS = {
 }
 # A package is not a blanket license to depend on every sibling.
 PEERS = {
+    "library.adjustments": {"library.nominal", "library.motion"},
+    "library.supports": {"library.nominal"},
     "engine.sizing": {"engine.entrance"},
     "design.fanout": {"design.layout"},
     "drawing.preview": {"drawing.plan"},
@@ -40,7 +42,7 @@ PEERS = {
     },
     "realization.alternatives": {"realization.matching"},
     "realization.session": {"realization.pipeline"},
-    "library.records": {"library.motion"},
+    "library.records": {"library.adjustments", "library.motion"},
     "preferences.interview": {"preferences.policy"},
     "storage.profiles": {"storage.local"},
     "storage.library": {"storage.local"},
