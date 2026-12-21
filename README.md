@@ -22,6 +22,8 @@ Give an agent the input beam, target outputs and constraints. It proposes optica
 
 ## Layer orchestrates layout and enforces engineering standards
 
+**Scanning power ratios can require fewer actuators.** Hold one alignment across all requested shots. All three powers can change with one moving axis. See [operating requirements](plugins/hksop-optics/hksop/standards/engineering/operation.md), [the four-shot PM example](docs/operating-points.zh-CN.md) and [20 cold-atom dissertations](docs/cold-atom-optics.zh-CN.md) (in Chinese).
+
 Start with a [registered mirror](docs/examples/standard-mirror.json) or a [three-output fiber design](docs/examples/standard-fiber.json). See [the runnable examples](docs/architecture.zh-CN.md) and [HKsop board rules](plugins/hksop-optics/hksop/standards/engineering/assembly.md). A layout needs real kit bindings to establish mounting. Nominal power, assigned holes and alignment range have separate checks.
 
 [Four-project walkthrough in Chinese](docs/architecture.zh-CN.md) · [Named matrix input](docs/examples/pair-design.json) · [Alignment standard](plugins/hksop-optics/hksop/standards/engineering/coupling.md)
@@ -204,13 +206,14 @@ Replace `./candidate` with your library directory or set `HKSOP_LIBRARY` to the 
 | Add parts and validate assets and dependencies | [Library contract and runnable fixture](plugins/hksop-optics/hksop/standards/intake.md) |
 | Interview users and handle corrections | [Preference lifecycle](plugins/hksop-optics/hksop/standards/preferences.md) |
 | Size each optical entrance and replan | [Projected aperture and installed hardware](plugins/hksop-optics/hksop/standards/engineering/aperture.md) |
+| Derive setup and run requirements | [Reachability, locking and programmed changes](plugins/hksop-optics/hksop/standards/engineering/operation.md) |
 | Assign steering controls and budget PBS errors | [Joint fiber alignment](plugins/hksop-optics/hksop/standards/engineering/coupling.md) |
 | Reconstruct assemblies and check travel | [Assembly and illustrated guides](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | Specify dimensions, tolerances, threads and markings | [Engineering drawings](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
 | Prepare and review manufacturing files | [Manufacturing package](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
 | Assemble and check mounted kits | [Realization](plugins/hksop-optics/hksop/standards/realization.md) |
 
-The eight guides are also MCP resources. Assembly verification is static. Drawing production, dynamic qualification and manufacturing sign-off remain separate.
+The nine guides are also MCP resources. Assembly verification is static. Drawing production, dynamic qualification and manufacturing sign-off remain separate.
 
 ## Architecture
 

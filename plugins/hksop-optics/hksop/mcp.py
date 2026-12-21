@@ -59,6 +59,7 @@ _GUIDES = {
         "engineering/aperture",
         "engineering/assembly",
         "engineering/coupling",
+        "engineering/operation",
         "engineering/drawing",
         "engineering/manufacturing",
     )
@@ -213,7 +214,7 @@ class Server:
                 "protocolVersion": requested if requested in PROTOCOLS else PROTOCOLS[0],
                 "serverInfo": {"name": "hksop-optics", "version": __version__},
                 "capabilities": {"tools": {"listChanged": False}, "resources": {}},
-                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Use adjustment_map to resolve unloaded mechanical angles and heights. Never place a blocked preset. Read the standards resources before engineering work. For fiber outputs run coupling_audit on the original candidate graph. Register both PBS exits and each receiver. Never use power rank as an alignment certificate. Use tune with double_pass for RF ranges and stage settings. Verify every projected clear diameter strictly exceeds 1.5 times the local 1/e² diameter. Use size_optics to screen all visits, then realize with complete mechanical candidates. Use realize in order: 01 graph, 02 verified kit projection on the breadboard, 03 3D assembly and verification. A proposal board.svg is only an envelope. Stop at any fail or unknown. Unknown is unproved. No tool releases manufacture.",
+                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Use adjustment_map to resolve unloaded mechanical angles and heights. Never place a blocked preset. Start with hksop://standards/engineering/operation. Find one alignment shared by all shots. Motorize only mechanical axes that must change during operation. Check timing and invariants. Read the application standards before placement. For fiber outputs run coupling_audit on the original candidate graph. Register both PBS exits and each receiver. Never use power rank as an alignment certificate. Use tune with double_pass for RF ranges and stage settings. Verify every projected clear diameter strictly exceeds 1.5 times the local 1/e² diameter. Use size_optics to screen all visits, then realize with complete mechanical candidates. Use realize in order: 01 graph, 02 verified kit projection on the breadboard, 03 3D assembly and verification. A proposal board.svg is only an envelope. Stop at any fail or unknown. Unknown is unproved. No tool releases manufacture.",
             }
         elif method == "ping":
             result = {}

@@ -4,6 +4,7 @@ Use exact delivered power for allocation. Re-evaluate angles, energy, and local
 independence on the compiled graph after placing the actual propagation sections.
 """
 
+from copy import deepcopy
 from fractions import Fraction as Q
 from math import atan2, degrees, fsum, isfinite, sqrt
 
@@ -13,6 +14,7 @@ from hksop.design.layout import _budget, _fanout_inputs, _num, fanout_layout
 from hksop.engine.analysis import diagnose
 from hksop.engine.coupling import audit
 from hksop.engine.pipeline import compile_case, plain
+from hksop.engine.point import evaluate
 from hksop.language import core
 from hksop.library.catalog import catalog, select
 from hksop.library.models import UNITS
@@ -32,6 +34,99 @@ DEFAULT_SIZES = {
 def _half_angle(fraction):
     """Invert sin²(2θ) without subtracting nearly equal angles."""
     return degrees(atan2(sqrt(fraction), sqrt(1 - fraction))) / 2
+
+
+def _ratios(weights):
+    """Requested output powers -> conditional taps. A dark suffix is unconstrained."""
+    remaining = sum(weights)
+    taps = {}
+    for i, weight in enumerate(weights[:-1], 1):
+        if remaining:
+            taps[f"H{i}"] = weight / remaining
+        remaining -= weight
+    return taps
+
+
+def _sequence(req, outputs):
+    """Minimize moving axes for an ideal cascade with a common delivery efficiency."""
+    if "ratio_scan" not in req:
+        return [], set()
+    rows = req["ratio_scan"]
+    core.check(isinstance(rows, list) and rows, "ratio_scan needs at least one shot")
+    shots = []
+    for row in rows:
+        core.check(isinstance(row, dict) and row.keys() == set(outputs), "Name every ratio output")
+        values = [core.number(row[k]) for k in outputs]
+        total = sum(values)
+        core.check(total > 0 and min(values) >= 0, "Expected nonnegative ratios with positive sum")
+        shots.append(([v / total for v in values], _ratios(values)))
+    if req["independent_power"]:
+        raise core.Unknown(
+            "ratio_scan uses a fixed total. Bind separate absolute controls explicitly."
+        )
+
+    moving = set()
+    for i in range(1, len(outputs)):
+        axis = f"H{i}"
+        lit = [t[axis] for _, t in shots if axis in t]
+        if len(set(lit)) > 1:
+            moving.add(axis)
+        # Hold across dark shots, including a possible dark start.
+        previous = lit[0] if lit else Q(0)
+        for _, taps in shots:
+            previous = taps.setdefault(axis, previous)
+    return shots, moving
+
+
+def _replay(compiled, names, outputs, shots, moving, available):
+    """Lock setup controls once. Re-evaluate every command on that same graph."""
+    factors = deepcopy(compiled["factors"])
+    axes = {k: names["axis" + k] for k in sorted(moving)}
+    locked = {}
+    for key, f in factors.items():
+        if f["role"] == "control" and key not in axes.values():
+            locked[key] = f["value"]
+            f.update(role="fixed")
+            f.pop("range", None)
+            f.pop("choices", None)
+    working = dict(compiled, factors=factors)
+    rows = []
+    for i, (weights, taps) in enumerate(shots, 1):
+        values = {k: _half_angle(taps[k]) for k in axes}
+        for k, v in values.items():
+            factors[axes[k]]["value"] = Q(str(v))
+        point = evaluate(working)
+        actual = {k: float(point["outputs"][k]["power"]) for k in outputs}
+        failed = [j for j, x in enumerate(point["comparisons"]) if not x["satisfied"]]
+        if failed:
+            return dict(
+                nominal="fail",
+                shot=i,
+                angles_deg=values,
+                output_mw=actual,
+                failed_comparisons=failed,
+            )
+        if any(
+            abs(actual[k] - float(w * available)) > 1e-12 * float(available)
+            for k, w in zip(outputs, weights, strict=True)
+        ):
+            raise core.Unknown(f"shot {i} could not reproduce the requested ratios")
+        rows.append(
+            dict(
+                shot=i,
+                angles_deg=values,
+                output_mw=actual,
+                dark=[k for k, w in zip(outputs, weights, strict=True) if not w],
+            )
+        )
+    return dict(
+        axes=axes,
+        locked=locked,
+        shots=rows,
+        nominal="pass",
+        state="unknown",
+        scope="Listed shots only. Verify installed axes, timing, walk-off and polarization.",
+    )
 
 
 def _allocate(lower, upper, available, gates):
@@ -145,7 +240,7 @@ class _Network:
             unit="deg",
             value=Q(str(_half_angle(fraction))),
             range=[0, 45],
-            source="Manual HWP design interval. Check rotation hardware.",
+            source="Setup interval. Only changing setpoints need an actuator. Verify travel.",
         )
         return self.add(
             name,
@@ -171,7 +266,7 @@ class _Network:
                     unit="urad",
                     value=0,
                     range=[-100, 100],
-                    source="Assumed local scan. Locking stability needs calibration.",
+                    source="Assumed alignment travel. Verify locking stability.",
                 )
                 params[axis] = ["@" + key]
         return self.add(
@@ -213,7 +308,18 @@ class _Network:
 
 
 def _tree(
-    wave, power, allocation, geometry, gates, steer, eta, launch_eta, sku_rank, profile, inventory
+    wave,
+    power,
+    allocation,
+    geometry,
+    gates,
+    steer,
+    eta,
+    launch_eta,
+    sku_rank,
+    profile,
+    inventory,
+    taps,
 ):
     weights, targets = allocation
     network = _Network(wave, power, geometry, sku_rank, profile, inventory)
@@ -222,11 +328,9 @@ def _tree(
         "IN", "coupler", "Input", ["Launched"], network.choose("IN", "coupler"), eta=launch_eta
     )
     branches = []
-    remaining = sum(weights)
-    for i, weight in enumerate(weights[:-1], 1):
+    for i in range(1, len(weights)):
         plate, splitter = f"H{i}", f"P{i}"
-        take = weight / remaining if remaining else 0
-        remaining -= weight
+        take = taps.get(plate, 0)
         rotated = network.plate(plate, network.air(previous, plate, trunk), take)
         trunk, reflected = network.pbs(splitter, network.air(plate, splitter, rotated))
         previous = splitter
@@ -446,7 +550,7 @@ def _intent(spec):
         spec["requirements"],
         "board_mm spacing_mm independent_power",
         "direction steering input_efficiency coupling_efficiency sizes budget "
-        "output_positions_mm gap_mm margin_mm radius_mm aperture",
+        "output_positions_mm gap_mm margin_mm radius_mm aperture ratio_scan",
     )
     wave = _positive(src["lambda"], "lambda")
     power = _positive(src["power"], "power")
@@ -465,7 +569,8 @@ def _report(solution, trials, evaluated, launch_eta, eta, lower):
         },
     }
     scope = [
-        "Nominal and rank refer to power. Check coupling separately before any alignment claim.",
+        "Rank includes setup controls. Only scheduled axes may move during a run.",
+        "This fiber proposal does not assume a PM controller. Check polarization at every receiver.",
         "Ideal P-polarized CW launch with lossless waveplates, taps and mirrors.",
         "Coupling efficiency, mode overlap, steering range and locking noise need calibration.",
         "Apertures, mounted envelopes, thermal limits and mounting holes need physical review.",
@@ -529,6 +634,7 @@ def propose(spec):
     outputs = root["out"]
     n = len(outputs)
     launch_eta, eta = _requirements(req, n)
+    shots, moving = _sequence(req, outputs)
     available = _positive(power * launch_eta * eta, "available power")
     lower, upper = _bounds(doc, outputs)
     for i, hi in enumerate(upper):
@@ -579,11 +685,15 @@ def propose(spec):
     # A smaller bill of materials is not evidence of alignment authority.
     # Explicit false is retained only for nominal, power-only studies.
     steering = [req.get("steering", True)]
-    gates_needed = req["independent_power"] or any(hi is not None for hi in upper)
+    gates_needed = req["independent_power"] or (not shots and any(hi is not None for hi in upper))
     trials, solutions = [], []
     evaluated = 0
     for gates in [False, True] if gates_needed else [False]:
-        allocation = _allocate(lower, caps, available, gates)
+        if shots:
+            weights = [w * available for w in shots[0][0]]
+            allocation = weights, weights
+        else:
+            allocation = _allocate(lower, caps, available, gates)
         if allocation is None or (req["independent_power"] and not gates):
             # n-1 lossless taps alone cannot provide n independent outputs.
             issue = (
@@ -609,8 +719,10 @@ def propose(spec):
                 break
             inventory = None
             mounted = (
-                fanout.standard(n, req, wave, power * launch_eta, profile, sku_rank)
-                if gates and steer
+                fanout.standard(
+                    n, req, wave, power * launch_eta, profile, sku_rank, gates=gates, moving=moving
+                )
+                if steer
                 else None
             )
             if mounted and mounted[0]["state"] != "pass":
@@ -690,6 +802,7 @@ def propose(spec):
                 sku_rank,
                 profile,
                 inventory,
+                shots[0][1] if shots else _ratios(allocation[0]),
             )
             for key in ("source", "note"):
                 if key in root:
@@ -701,6 +814,16 @@ def propose(spec):
             try:
                 report = diagnose(compiled, [k + ".power" for k in outputs])
                 balance = _balance(compiled, report, names, outputs, gates, power, lower)
+                if shots:
+                    schedule = _replay(compiled, names, outputs, shots, moving, available)
+                    if schedule["nominal"] == "fail":
+                        row.update(
+                            state="fail",
+                            issues=[f"shot {schedule['shot']} violates a constraint"],
+                            counterexample=schedule,
+                        )
+                        continue
+                    chosen.record("ratio_scan", schedule)
             except (ArithmeticError, core.Unknown) as exc:
                 row.update(state="unknown", issues=["undefined working point: " + str(exc)])
                 continue
@@ -738,4 +861,7 @@ def propose(spec):
             manufacturing_released=False,
         )
     solution = min(solutions, key=lambda item: len(item[3]))
-    return _report(solution, trials, evaluated, launch_eta, eta, lower)
+    result = _report(solution, trials, evaluated, launch_eta, eta, lower)
+    if shots:
+        result["ratio_scan"] = plain(core.loads(core.dumps(solution[0].view("ratio_scan"))))
+    return result

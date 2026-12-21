@@ -15,6 +15,10 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 
 ## Start with the boundary
 
+Read [operating requirements](../../hksop/standards/engineering/operation.md) or `hksop://standards/engineering/operation` **before** choosing a topology. Derive independent functions from the measurement planes, frequencies, shot sequence and quantities that must stay fixed. Compare shared and independent paths. Do not infer fiber count from beam directions or independent absolute power from a ratio request.
+
+Find one alignment for all shots. Reserve mechanical motors for axes that must change under program control, including the first split when needed. Keep setup-only adjustments manual and fixed during replay. Check settling and repeatability separately. For polarization, name the incident states, required reachable set and locked tolerances. Select an implementation only after proving the required coverage. Trace the actual monitor plane and flag changes it cannot observe.
+
 1. Identify input and output planes. Distinguish power at the coupler from power delivered into fiber. Record wavelength, power, polarization, required adjustability, mechanical limits and locked tolerances. Do not invent efficiencies or stability data. State assumptions explicitly when exploring.
 2. Write an HKSOP/0.7 intent with one unresolved map. Keep the user's constraints on the parent. Call `validate` for syntax. See [vectors, mappings and constraints](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md).
 3. Use `query` to find operations. Use `recommend` for eligible ranked optical SKUs. Compare `select` for unranked catalog data. Apply `check_part` before binding. Pass the ordered, deduplicated SKU choices to `propose` as `sku_order` so replay is independent of the current profile. Use LBTEK optics and mounts by default. Include a Kungshu proxy in `sku_order` only when explicitly requested, and retain its unverified status and reference link. Use `bind` to share one physical control across visits to a lens or mirror. See [optical models](references/optics.md).

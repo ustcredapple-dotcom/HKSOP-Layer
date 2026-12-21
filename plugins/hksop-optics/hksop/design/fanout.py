@@ -432,13 +432,16 @@ def place(n, gates, steer, beam, launch_mw, rank, defaults, options, budget, *, 
 _COMB = {
     "coupler": "fiber-coupling-mft-rear-r3",
     "mirror": "uma1-r8-mt-am1s5-45",
-    "hwp": "waveplate-motorized-yxra40-r1",
+    "hwp": "waveplate-single-05-m1",
     "pbs": "mt-cube-pbs-1inch-m1-r1",
     "dump": "compact-beam-dump-bd1-r2",
 }
 
 
-def standard(n, req, wave, launch_mw, beam, rank):
+_MOTOR = "waveplate-motorized-yxra40-r1"
+
+
+def standard(n, req, wave, launch_mw, beam, rank, *, gates, moving):
     """Try a rigidly rotated comb. Each receiver has two local steering mirrors."""
     if req.get("sizes") or req.get("output_positions_mm"):
         return None
@@ -456,16 +459,23 @@ def standard(n, req, wave, launch_mw, beam, rank):
     if spacing % pitch or span < 700 or depth < pitch * (15 + 11 * (n - 2) + 1) + spacing:
         return None
     origin = [[0, 0], [w, 0], [w, h], [0, h]][quarter]
-    kits = {k: directory.lookup(name)["entries"]["kits"] for k, name in _COMB.items()}
+    kits = {r: directory.lookup(r)["entries"]["kits"] for r in _COMB.values()}
+    if moving:
+        kits[_MOTOR] = directory.lookup(_MOTOR)["entries"]["kits"]
     nodes, links, stations, distance, inventory, checks = {}, [], {}, {"IN": Q(0)}, {}, {}
     parts = catalog()
 
     def add(name, kind, x, y, yaw):
         u, v = directions[quarter]
         anchor = [origin[0] + (u * x - v * y) * pitch, origin[1] + (v * x + u * y) * pitch]
-        pose = dict(record=_COMB[kind], anchor_mm=anchor, yaw_deg=(yaw + 90 * quarter) % 360)
+        record = _MOTOR if name in moving else _COMB[kind]
+        kit = kits[record]["layout"]
+        if kind == "hwp":
+            # Keep the waveplate plane perpendicular for either fixture.
+            yaw -= kit["opticalSurfaceAngleDeg"]
+        pose = dict(record=record, anchor_mm=anchor, yaw_deg=(yaw + 90 * quarter) % 360)
         stations[name] = pose
-        xy = board._position(pose, kits[kind]["layout"]["opticalCenterMm"])
+        xy = board._position(pose, kit["opticalCenterMm"])
         nodes[name] = dict(id=name, kind=kind, center_mm=xy)
         return name
 
@@ -496,14 +506,16 @@ def standard(n, req, wave, launch_mw, beam, rank):
         gx = 28 if final else 20
         x = 42 if (n - i) % 2 == 0 else 34
         fy = y - (8 if final else 7)
-        plate = add(f"G{i}H", "hwp", 13, y, 270)
-        gate = add(f"G{i}P", "pbs", gx, y, 90)
-        link(tap, plate)
-        link(plate, gate)
-        link(gate, add(f"D{i}", "dump", gx, y - 6, 270))
+        branch = tap
+        if gates:
+            plate = add(f"G{i}H", "hwp", 13, y, 270)
+            branch = add(f"G{i}P", "pbs", gx, y, 90)
+            link(tap, plate)
+            link(plate, branch)
+            link(branch, add(f"D{i}", "dump", gx, y - 6, 270))
         a = add(f"M{i}a", "mirror", x, y, 90)
         b = add(f"M{i}b", "mirror", x, fy, 270)
-        link(gate, a)
+        link(branch, a)
         link(a, b)
         link(b, add(f"F{i}", "coupler", min(52, (span - 80) // pitch), fy, 270))
     report = layout(
@@ -528,7 +540,7 @@ def standard(n, req, wave, launch_mw, beam, rank):
     report.update(
         outputs=outputs,
         steering=True,
-        independent=True,
+        independent=gates,
         staggered_steering=True,
         spacing_mm=spacing,
         review=[
@@ -537,13 +549,16 @@ def standard(n, req, wave, launch_mw, beam, rank):
     )
     # A slot match narrows the optical shortlist. The registered head needs
     # a lens and a fiber, not a substitute one-piece collimator.
+    pbs_slot = kits[_COMB["pbs"]]["opticalSlots"][0]
+    mirror_slot = kits[_COMB["mirror"]]["opticalSlots"][0]
     for name, node in nodes.items():
         kind = node["kind"]
+        record = stations[name]["record"]
         filters = {
-            "pbs": dict(edge_mm=kits["pbs"]["opticalSlots"][0]["cubeEdgeMm"]),
+            "pbs": dict(edge_mm=pbs_slot["cubeEdgeMm"]),
             "mirror": dict(
-                diameter_mm=kits["mirror"]["opticalSlots"][0]["diameterMm"],
-                thickness_mm=kits["mirror"]["opticalSlots"][0]["thicknessMm"],
+                diameter_mm=mirror_slot["diameterMm"],
+                thickness_mm=mirror_slot["thicknessMm"],
             ),
             "hwp": dict(sleeve="SM05"),
             "coupler": {},
@@ -560,7 +575,7 @@ def standard(n, req, wave, launch_mw, beam, rank):
                 kind, distance[name], angle, beam, parts, rank, filters, False, eligible=eligible
             )
             evidence = choice[0]
-            clear = kits[kind]["layout"].get("opticalClearApertureMm")
+            clear = kits[record]["layout"].get("opticalClearApertureMm")
             if clear:
                 stop = aperture.check(beam.radius(distance[name]), clear, angle, max_loss=beam.loss)
                 evidence["kit_clear_mm"] = float(clear)
@@ -581,7 +596,7 @@ def standard(n, req, wave, launch_mw, beam, rank):
                 status="candidate" if sku else "unresolved",
                 source=parts[sku]["source"] if sku else None,
             )
-        entry["record"] = _COMB[kind]
+        entry["record"] = record
         inventory[name] = entry
         if kind == "mirror":
             inventory[name + "Mount"] = provisional_mount(name, entry["sku"], parts, {})

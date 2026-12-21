@@ -111,6 +111,12 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s["lock_hole"] for s in response["settings"]], ["M4-1", "M4-2"])
         self.assertEqual([s["step_pose_matches"] for s in response["settings"]], [True, False])
 
+    async def test_operating_rules_over_stdio(self):
+        await self.initialize()
+        uri = "hksop://standards/engineering/operation"
+        guide = await self.rpc("resources/read", {"uri": uri})
+        self.assertIn("所有实验点共用一次装调", guide["contents"][0]["text"])
+
     async def test_aperture_rule_and_selection_over_stdio(self):
         await self.initialize()
         guide = await self.rpc("resources/read", {"uri": "hksop://standards/engineering/aperture"})
@@ -158,7 +164,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["result"]["stage"], "complete")
         resources = (await self.rpc("resources/list"))["resources"]
         standards = [r for r in resources if r["mimeType"] == "text/markdown"]
-        self.assertEqual(len(standards), 8)
+        self.assertEqual(len(standards), 9)
         for row in standards:
             content = (await self.rpc("resources/read", {"uri": row["uri"]}))["contents"][0]
             self.assertTrue(content["text"].startswith("# "))

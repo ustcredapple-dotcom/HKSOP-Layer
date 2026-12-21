@@ -98,7 +98,8 @@ PARAMS = {
         "object", "Unordered reusable bench_mirror and local_offset primitives, without slots."
     ),
     "requirements": field(
-        "object", "Engineering constraints such as board_mm, spacing_mm and independent_power."
+        "object",
+        "Board and power requirements. Optional ratio_scan gives named relative powers by shot.",
     ),
     "models": array(
         "string", "Model IDs. Default bench@1. Also ray1@2, polarization@2 and gaussian@1."
@@ -493,7 +494,7 @@ TOOLS = {
         coupling.audit,
     ),
     "propose": Tool(
-        "Synthesize 2–32 passive fiber outputs. Reserve a local steering pair per head by default. Report spatial and power independence separately.",
+        "Synthesize 2–32 passive fiber outputs. Optional ratio_scan replays named weights with fixed alignment. Report spatial and power independence separately.",
         "document requirements",
         "sku_order",
         propose,

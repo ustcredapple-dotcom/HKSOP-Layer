@@ -149,6 +149,7 @@ _PRIMITIVES = {
     "dump": {"terminal"},
     "hwp": {"waveplate"},
     "qwp": {"waveplate"},
+    "dual": {"waveplate"},
     "coupler": {"fiber_port"},
     "source": {"source", "fiber_port"},
     "aom": {"modulator"},
@@ -221,6 +222,11 @@ def prepare(spec, table, dimensions):
         ):
             missing[key] = f"No permitted 2D kit with complete installation data for {ref}"
             continue
+        if part["kind"] == "dual":
+            core.check(
+                sum(slot.get("type") == "waveplate" for slot in kit.get("opticalSlots", [])) >= 2,
+                f"Two waveplate slots required at {key}",
+            )
         diameters = [
             number(slot["diameterMm"])
             for slot in kit.get("opticalSlots", [])

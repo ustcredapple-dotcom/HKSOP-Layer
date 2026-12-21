@@ -30,6 +30,7 @@ hksop verify fiber-board
 ```
 
 - [一面镜](examples/standard-mirror.json)的输入沿 +Y，输出沿 +X。只给柱轴 (100, 100) 和朝向。程序从套件登记算出光心、四个安装孔和旋转后的包络。沿 +X 入射会打到背面，即使孔位不变也淘汰该摆法。
+- [逐次扫描分光比](examples/ratio-scan.json)给出每次实验希望送到各端口的相对权重。[算例与检验](operating-points.zh-CN.md)分开装调可达性与运行时的动作，后者沿用同一组锁定值。这个输入只扩展 Layer 的板级需求，不改变 Language 的变量、映射或约束。
 - [三路分纤](examples/standard-fiber.json)只给物理输入、输出目标和板面要求。900 × 600 mm 的例子自动尝试标准分光、弃光、双镜、耦合头组合，共 24 个工位、96 个安装孔。`placement` 通过只说明名义二维安装成立。MFT 的镜片、尾纤、实物净径、控制行程及锁后稳定性仍需证据。
 - `propose` 当前自动生成被动光纤分配。常规套件阵列容纳不下或需求超出这组阵型，可能只给 `placement = unknown` 的包络图。小板例子保留作功率计算。其他实验由设计者或 AI 选择拓扑，用同一份 HKSOP 图执行 `trace`、`solve` 等计算，再交 `layout` 核实工位。`verify` 核对文件与重新计算的一致性。
 

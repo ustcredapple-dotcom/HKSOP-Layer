@@ -28,6 +28,11 @@ jobs:
           hksop propose "$GITHUB_WORKSPACE/docs/examples/standard-fiber.json" --bundle fiber-board
           hksop verify fiber-board
           python -c 'import json; r = json.load(open("fiber-board/result.json")); assert r["placement"] == "pass" and r["state"] == "unknown" and r["design"]["views"]["layout"]["payload"]["placement"]["holes"] == 96'
+          hksop propose "$GITHUB_WORKSPACE/docs/examples/ratio-scan.json" --bundle ratio-review
+          hksop verify ratio-review
+          python "$GITHUB_WORKSPACE/docs/examples/operating_points.py"
+          hksop trace "$GITHUB_WORKSPACE/docs/examples/monitor.json"
+          hksop tune --example double_pass
           hksop realize --example relay --through logic --bundle optical-graph
   cad:
     runs-on: ubuntu-latest

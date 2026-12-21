@@ -20,6 +20,8 @@
 
 > **为什么需要三个调节自由度？** 把 100 mW 无损地分成三路，确定其中两路的功率后，第三路也随之确定。为了让任意一路调功时保持另外两路不变，示例在各支路加入可调衰减，并把弃光纳入功率账。此时工作点的功率雅可比矩阵达到秩 3。
 
+**实验只扫分光比时，可以少用很多器件。** 先固定装调轴，再用同一组设定重放各个 shot。三路功率一起变，有时只需一个电动轴。[从物理目标推导调节方式](plugins/hksop-optics/hksop/standards/engineering/operation.md) · [四个实验点与保偏验算](docs/operating-points.zh-CN.md) · [20 篇冷原子博士论文对照](docs/cold-atom-optics.zh-CN.md)
+
 ## Layer 负责光路调度和工程规范
 
 [四库分工与完整复现](docs/architecture.zh-CN.md) · [输入矢量、矩阵和约束](docs/examples/pair-design.json) · [联合对准规范](plugins/hksop-optics/hksop/standards/engineering/coupling.md) · [递归设计与覆盖范围](docs/relations.zh-CN.md)
@@ -204,13 +206,14 @@ echo '{"requirements":{"axis":"yaw","value":3.5,"mount":"post"}}' | hksop adjust
 | 填写新器件、审核图模和依赖 | [入库指南与可校验示例](plugins/hksop-optics/hksop/standards/intake.md) |
 | 采集偏好、区分一次性例外、更新排序 | [调研与变更规则](plugins/hksop-optics/hksop/standards/preferences.md) |
 | 逐面检查光斑、选型与重排 | [投影孔径与整套选型](plugins/hksop-optics/hksop/standards/engineering/aperture.md) |
+| 推导可达范围、固定设定和扫描轴 | [实验目标与调节方式](plugins/hksop-optics/hksop/standards/engineering/operation.md) |
 | 核对共路与支路补偿 | [多路光纤耦合的独立对准](plugins/hksop-optics/hksop/standards/engineering/coupling.md) |
 | 复建总装、核对光轴和全行程 | [三维装配与图册](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | 标尺寸、公差、孔、螺纹和镭雕 | [二维制图](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
 | 区分工程审阅和加工交付 | [加工包与复验](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
 | 实物建模和验收 | [Realization](plugins/hksop-optics/hksop/standards/realization.md) |
 
-八份规范也通过 MCP 资源提供。装配检查覆盖静态几何。动态行程、加工图和生产签署需分别核验。
+九份规范也通过 MCP 资源提供。装配检查覆盖静态几何。动态行程、加工图和生产签署需分别核验。
 
 ## 软件架构
 

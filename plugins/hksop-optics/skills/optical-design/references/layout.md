@@ -70,7 +70,7 @@ Read `parts`, `routes`, `evaluated` and `issues`. A `pass` verifies the declared
 
 ## Synthesize a fiber network with `propose`
 
-A first family tries registered kits for independent gates and local steering on a regular 12.5 mm grid. It supports four cardinal directions, a free launch and free receiver positions. The final two heads are constrained by `spacing_mm`. For three heads, try `board_mm: [900, 600]` and `spacing_mm: 100`. Read `placement` separately from power, alignment and aperture. A kit match still requires the correct optics and adapters. Custom sizes or fixed receiver positions use the general envelope planner. On a small board a nominal candidate may have `placement: "unknown"`. Bind kits with `layout` and recheck optical propagation after any move.
+First apply the [operating requirements](../../../hksop/standards/engineering/operation.md). Do not convert beam counts into fiber outputs or a power ratio into independent attenuation. A first family tries registered kits with or without attenuation, with local steering on a regular 12.5 mm grid. It supports four cardinal directions, a free launch and free receiver positions. The final two heads are constrained by `spacing_mm`. For three heads, try `board_mm: [900, 600]` and `spacing_mm: 100`. Read `placement` separately from power, alignment and aperture. A kit match still requires the correct optics and adapters. Custom sizes or fixed receiver positions use the general envelope planner. On a small board a nominal candidate may have `placement: "unknown"`. Bind kits with `layout` and recheck optical propagation after any move.
 
 ```json
 {
@@ -95,6 +95,14 @@ A first family tries registered kits for independent gates and local steering on
 Provide one unbound mapping with one input and 2–32 ordered outputs. Set delivered power bounds on each output. The rule assumes P-polarized continuous light. Both efficiencies are fractions in (0, 1] and default to 1. In the example the 90 mW launch supports at most 72 mW total delivered power. The nominal result delivers 28 mW per fiber and retains adjustment range.
 
 Required settings are `board_mm`, `spacing_mm` and boolean `independent_power`. Spacing fixes the Euclidean distance between the **last two** output centers. Optional `output_positions_mm` supplies one center per output in order. Choose `+x`, `-x`, `+y` or `-y` for `direction`. Omit `steering` to reserve a dedicated steering pair at every receiver. Explicit false produces only a power study. Check [independent alignment](../../../hksop/standards/engineering/coupling.md) and the returned `coupling` report. Override `sizes` by kind or instance ID before rotation. Default gap, margin and beam radius are 3, 5 and 1 mm. Both tools default to a budget of 4096. The synthesis budget covers all layout trials together.
+
+### Fixed total, scheduled ratios
+
+With `independent_power: false`, optionally supply `requirements.ratio_scan`, an ordered list of shots. Each row gives nonnegative relative weights for **all** named outputs and must have a positive sum. For example `[{"A":1,"B":1,"C":1},{"A":2,"B":1,"C":1}]` changes only the first tap. Output order comes from the root, not the key order in a row.
+
+The passive cascade uses all available power, equal declared efficiencies and exact conditional ratios. It computes which angles must change and locks the remaining controls, including steering, for replay. Read `ratio_scan.axes`, `locked`, `shots` and each row's `dark` ports. A dark port has no defined polarization. All original constraints still apply at every shot. A combined independent absolute power and ratio program needs an explicit graph. If a registered placement fails, an envelope proposal does not establish installed actuation.
+
+Without a schedule the adjustable controls are for setup and the registered holders default to manual. `independent_power: true` asks for local independent setup authority, not automatic changes during an experiment. Power rank includes setup controls. Bind and check any PM conditioning explicitly, including its incident states, reachable set, locked projection, errors and timing. Never use the power result as a PM certificate.
 
 Contradictory power bounds or insufficient available power return `fail`. Exhausting the candidate family returns `unknown`. A returned `design` with `nominal: "pass"` satisfies the modeled working point. Overall `state` stays `unknown`. Inspect `output_mw`, `angles_deg`, `power_balance`, `trials` and `unresolved`. Rank applies locally. Confirm optical losses, mounting, internal gate clearance, adjustment range and proxy data before use. Neither tool releases manufacturing.
 
