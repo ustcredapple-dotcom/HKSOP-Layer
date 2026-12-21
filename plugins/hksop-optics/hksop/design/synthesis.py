@@ -11,6 +11,7 @@ from hksop.design import fanout
 from hksop.design.document import Design
 from hksop.design.layout import _budget, _fanout_inputs, _num, fanout_layout
 from hksop.engine.analysis import diagnose
+from hksop.engine.coupling import audit
 from hksop.engine.pipeline import compile_case, plain
 from hksop.language import core
 from hksop.library.catalog import catalog, select
@@ -447,7 +448,17 @@ def _intent(spec):
 
 def _report(solution, trials, evaluated, launch_eta, eta, lower):
     chosen, compiled, report, bom, geometry, balance, names, screening = solution
+    alignment = audit({"document": chosen.document})
+    geometry["coupling"] = {
+        "structure": alignment["structure"],
+        "state": alignment["state"],
+        "assignments": {
+            f"F{i}": [k.split("__")[-1] for k in head["mirrors"]]
+            for i, head in enumerate(alignment["heads"].values(), 1)
+        },
+    }
     scope = [
+        "Nominal and rank refer to power. Check coupling separately before any alignment claim.",
         "Ideal P-polarized CW launch with lossless waveplates, taps and mirrors.",
         "Coupling efficiency, mode overlap, steering range and locking noise need calibration.",
         "Apertures, mounted envelopes, thermal limits and mounting holes need physical review.",
@@ -462,6 +473,7 @@ def _report(solution, trials, evaluated, launch_eta, eta, lower):
         ("layout", geometry),
         ("compiled", compiled),
         ("analysis", report),
+        ("coupling", alignment),
         ("parts", bom),
         ("trials", trials),
         ("power_balance", balance),
@@ -477,6 +489,8 @@ def _report(solution, trials, evaluated, launch_eta, eta, lower):
         aperture=screening,
         scope=scope,
         rank=report["rank"],
+        power_rank=report["rank"],
+        coupling=chosen.view("coupling"),
         trials=trials,
         evaluated=evaluated,
         design=chosen.as_dict(),
@@ -554,7 +568,9 @@ def propose(spec):
         manufacturing_released=False,
     )
     budget = req.get("budget", 4096)
-    steering = [req["steering"]] if "steering" in req else [False, True]
+    # A smaller bill of materials is not evidence of alignment authority.
+    # Explicit false is retained only for nominal, power-only studies.
+    steering = [req.get("steering", True)]
     gates_needed = req["independent_power"] or any(hi is not None for hi in upper)
     trials, solutions = [], []
     evaluated = 0
@@ -658,6 +674,10 @@ def propose(spec):
                 for i, rule in enumerate(report["point"]["comparisons"])
                 if not rule["satisfied"]
             ]
+            if steer:
+                check = audit({"document": chosen.document})
+                if check["structure"] != "pass":
+                    errors.append("insufficient independent receiver alignment")
             if req["independent_power"] and not _independent(doc, report, names, gates):
                 errors.append("insufficient independent power controls")
             residual = abs(balance["residual_mw"])

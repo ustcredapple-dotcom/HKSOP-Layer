@@ -84,7 +84,7 @@ print(json.dumps(dict(role="step", sha256=digest, extension="step", bytes=source
 
 对接内置 AI21 和 L50 预调机构时，先用 `select` 查询 `{"kind":"adjustment","wavelength_nm":null}`。以 `record_id` 和 `revision` 登记 `type=kit`、`kind=adjustment`，将公开型号写入 `physics.adjustment_sku`。按目录填写 `interfaces.motion`，`range` 取单档工作范围。保持 `status=blocked`、`hold=true`、`live=false` 和 `geometry.placementAllowed=false`。主装配只登记一份 `step`，可选一份 `mesh`，逐一匹配 `step_sha256` 和 `mesh_sha256`。其他姿态的 STEP 及评审报告 PDF 归入 `reference`，换档表归入 `evidence`。图模和 BOM 留在独立器件库。
 
-**要新增可以求解的光学型号**，还需在程序的 `library/lbtek.json` 登记可核实的 LBTEK 参数。用厂家 SKU 作键，保留 kind、brand、source、band_nm 以及对应类别的口径、焦距、射频或透过指标，未知值用 null。波长为 nm，口径和焦距为 mm，射频为 MHz。镜架单独声明转动系数、行程和代理关系。新增物理定律需在模型层实现、登记可查询操作，并测试单位、边界、守恒、反例和共享器件。仅在档案写入名称不会注册求解器或证明兼容。
+**要新增可以求解的光学型号**，还需在[Library 选择表](https://github.com/ustcredapple-dotcom/HKSOP-Library/blob/main/hksop_library/lbtek.json) 登记可核实的 LBTEK 参数。用厂家 SKU 作键，保留 kind、brand、source、band_nm 以及对应类别的口径、焦距、射频或透过指标，未知值用 null。波长为 nm，口径和焦距为 mm，射频为 MHz。镜架单独声明转动系数、行程和代理关系。新增物理定律需在模型层实现、登记可查询操作，并测试单位、边界、守恒、反例和共享器件。仅在档案写入名称不会注册求解器或证明兼容。
 
 ## 4. 分级、校验与接入
 

@@ -1,6 +1,6 @@
 # AI21 and L50 mechanical presets · 机械预调
 
-Use these records to plan a single unloaded rotation. The public [catalog](../../../hksop/library/adjustments.json) contains geometry, mounting options, limits and asset digests. The attached library supplies the actual STEP, preview mesh, BOM and review evidence.
+Use these records to plan a single unloaded rotation. The public [catalog](https://github.com/ustcredapple-dotcom/HKSOP-Library/blob/main/hksop_library/adjustments.json) contains geometry, mounting options, limits and asset digests. The attached library supplies the actual STEP, preview mesh, BOM and review evidence.
 
 | Public SKU | Component ID | Axis and mount | Adapter face above board | Nominal mirror height |
 | --- | --- | --- | --- | --- |

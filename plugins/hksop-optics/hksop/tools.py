@@ -5,12 +5,14 @@ from dataclasses import dataclass
 from fractions import Fraction
 from importlib.resources import files
 
+from hksop.design import modules
+from hksop.design.align import align
 from hksop.design.document import Design
 from hksop.design.layout import layout
 from hksop.design.search import search
 from hksop.design.synthesis import propose
 from hksop.drawing import logic
-from hksop.engine import sizing
+from hksop.engine import coupling, joint, sizing
 from hksop.engine.analysis import diagnose, solve_checked
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
@@ -73,11 +75,28 @@ def array(kind, description):
 
 
 PARAMS = {
+    "placement": field(
+        "object", "Board, optical datums, envelope, grid and actuation requirements."
+    ),
+    "modules": array(
+        "object", "Native requests from Library.read. Step geometry requires separate verification."
+    ),
+    "coupling": field(
+        "object",
+        "Named exit offsets, observed installation IDs and per-head dx/dh/da/db tolerances.",
+    ),
     "aperture": field(
         "object",
         "Local radius_mm or qRe/qIm (mm), incidence_deg, optional offset_mm and max_loss. Strict 1.5w margin.",
     ),
     "document": field("object", "HKSOP/0.7 graph. See example for a complete request."),
+    "alignment": field(
+        "object",
+        "Matched Gaussian receiver, input box, axial corridor, observation order and minimum overlap.",
+    ),
+    "primitives": array(
+        "object", "Unordered reusable bench_mirror and local_offset primitives, without slots."
+    ),
     "requirements": field(
         "object", "Engineering constraints such as board_mm, spacing_mm and independent_power."
     ),
@@ -90,6 +109,8 @@ PARAMS = {
         "object",
         "HKSOP-Tuning/1. Optional ranges by component for joint coverage, hold intervals over the full RF sweep and stages with name, targets and optional tolerance. Use graph units.",
     ),
+    "requests": field("object", "Named port.field ranges [lo,hi] in graph units; checked jointly."),
+    "tolerances": field("object", "Symmetric error allowed per requested field after locking."),
     "targets": array("string", "Diagnostic rows, e.g. A.power. All constraints remain in force."),
     "rules": field(
         "object", "Map unresolved operation names to lists of replacement HKSOP/0.7 documents."
@@ -103,7 +124,7 @@ PARAMS = {
     "ids": array("string", "Sibling mapping IDs."),
     "values": field(
         "object",
-        "Factor settings, or input vector fields for kit_map. The default ray is centered.",
+        "Factor settings, kit_map input fields, joint request values or align observations.",
     ),
     "expected_rev": field("string", "Reject edits to an unexpected revision."),
     "rev": field("string", "Revision to restore from this design's history."),
@@ -285,7 +306,15 @@ def _search(r):
     return search({k: v for k, v in r.items() if k != "budget"}, budget=r.get("budget", 128))
 
 
-EXAMPLES = {"fiber": "propose", "steering": "search", "drift": "diagnose", "double_pass": "tune"}
+EXAMPLES = {
+    "fiber": "propose",
+    "steering": "search",
+    "drift": "diagnose",
+    "double_pass": "tune",
+    "spot": "joint",
+    "polarizer": "trace",
+    "coupling": "align",
+}
 
 
 def _example(r):
@@ -397,6 +426,18 @@ TOOLS = {
         ENV + " targets tuning",
         lambda r: tune(_compile(r), r.get("targets"), r.get("tuning")),
     ),
+    "joint": Tool(
+        "Check a box of named affine fields or ideal HWP/PBS tree powers. Return common controls. Try spot.",
+        "document requests",
+        ENV + " tolerances budget values",
+        lambda r: joint.cover(
+            _compile(r),
+            r["requests"],
+            r.get("tolerances", {}),
+            r.get("budget", 256),
+            r.get("values"),
+        ),
+    ),
     "diagnose": Tool(
         "Analyze degrees of freedom, attainable ranges, tolerance contributors and counterexamples.",
         "document",
@@ -439,11 +480,29 @@ TOOLS = {
         "gap_mm margin_mm step_mm budget distances",
         layout,
     ),
+    "module_layout": Tool(
+        "Match a matrix or single unknown intent, solve one physical control tuple and place a supplied module.",
+        "document modules placement",
+        "",
+        modules.select,
+    ),
+    "coupling_audit": Tool(
+        "Check all terminal fiber heads together. Count shared axes once. Include PBS T and R offsets, head placement and locking uncertainty.",
+        "document",
+        "coupling budget",
+        coupling.audit,
+    ),
     "propose": Tool(
-        "Synthesize 2–32 passive fiber outputs. Check local independence, candidate parts, board and power balance.",
+        "Synthesize 2–32 passive fiber outputs. Reserve a local steering pair per head by default. Report spatial and power independence separately.",
         "document requirements",
         "sku_order",
         propose,
+    ),
+    "align": Tool(
+        "Synthesize a continuous steering layout without slots. Check minimum count and a retuning policy. Try coupling.",
+        "alignment primitives",
+        "budget values",
+        align,
     ),
     "search": Tool(
         "Recursively substitute agent-supplied mappings. Return tried alternatives and a verified witness if found.",
@@ -459,7 +518,13 @@ def run(action: str, request: dict) -> dict:
     if action not in TOOLS:
         raise ValueError(f"unknown operation {action!r}")
     try:
-        return TOOLS[action].call(core.loads(core.dumps(request)))
+        data = core.loads(core.dumps(request))
+        result = TOOLS[action].call(data)
+        if action in ("trace", "diagnose", "solve") and (
+            check := coupling.screen(data["document"])
+        ):
+            result["coupling"] = check
+        return result
     except core.Unknown as exc:
         return {"state": "unknown", "reason": str(exc), "manufacturing_released": False}
     except (

@@ -1,0 +1,18 @@
+{
+  "alignment": {
+    "length_mm": 300,
+    "clearance_mm": 20,
+    "min_gap_mm": 5,
+    "waist_um": 300,
+    "wavelength_nm": 399,
+    "min_overlap": 0.85,
+    "input_half_widths": {"dx": 200, "da": 500, "dh": 200, "db": 500},
+    "observation": "before_setting",
+    "span_tolerance_mm": 0.01
+  },
+  "primitives": [
+    {"id":"Mx", "op":"bench_mirror", "turn_urad":1000, "tilt_urad":0},
+    {"id":"My", "op":"bench_mirror", "turn_urad":0, "tilt_urad":1000},
+    {"id":"Mxy", "op":"bench_mirror", "turn_urad":1000, "tilt_urad":1000}
+  ]
+}

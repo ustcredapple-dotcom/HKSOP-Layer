@@ -42,6 +42,13 @@ def main(argv=None) -> int:
         source = cmd.add_mutually_exclusive_group()
         source.add_argument("input", nargs="?", help="UTF-8 JSON file (stdin by default)")
         source.add_argument("--example", choices=tuple(EXAMPLES))
+        if name == "module_layout":
+            cmd.add_argument(
+                "--module",
+                type=Path,
+                action="append",
+                help="Local Creator package. Repeat to try multiple candidates.",
+            )
         cmd.add_argument("--bundle", type=Path, help="Create a new review directory")
     args = parser.parse_args(argv)
     try:
@@ -91,6 +98,10 @@ def main(argv=None) -> int:
                     else sys.stdin.buffer.read()
                 )
                 request = decode(raw)
+            if args.action == "module_layout" and args.module:
+                if "modules" in request:
+                    parser.error("Choose --module folders or inline modules")
+                request["modules"] = [library.read_module(folder) for folder in args.module]
             result = run(args.action, request)
             if args.bundle:
                 result = issue(args.bundle, args.action, request, result)

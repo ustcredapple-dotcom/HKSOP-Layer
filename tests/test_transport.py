@@ -158,7 +158,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a["result"]["stage"], "complete")
         resources = (await self.rpc("resources/list"))["resources"]
         standards = [r for r in resources if r["mimeType"] == "text/markdown"]
-        self.assertEqual(len(standards), 7)
+        self.assertEqual(len(standards), 8)
         for row in standards:
             content = (await self.rpc("resources/read", {"uri": row["uri"]}))["contents"][0]
             self.assertTrue(content["text"].startswith("# "))

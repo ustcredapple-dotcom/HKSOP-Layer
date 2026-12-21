@@ -1,0 +1,173 @@
+{
+  "document": {
+    "format": "HKSOP-Matrix/1",
+    "id": "SteeringPair",
+    "inputs": {
+      "I": {
+        "dx": 10,
+        "dh": -4,
+        "da": 0,
+        "db": 0
+      }
+    },
+    "units": {
+      "dx": "um",
+      "dh": "um",
+      "da": "urad",
+      "db": "urad"
+    },
+    "factors": {
+      "yaw1": {
+        "role": "control",
+        "unit": "urad",
+        "value": 0,
+        "range": [
+          -100,
+          100
+        ]
+      },
+      "pitch1": {
+        "role": "control",
+        "unit": "urad",
+        "value": 0,
+        "range": [
+          -100,
+          100
+        ]
+      },
+      "yaw2": {
+        "role": "control",
+        "unit": "urad",
+        "value": 0,
+        "range": [
+          -100,
+          100
+        ]
+      },
+      "pitch2": {
+        "role": "control",
+        "unit": "urad",
+        "value": 0,
+        "range": [
+          -100,
+          100
+        ]
+      }
+    },
+    "columns": [
+      "I.dx",
+      "I.dh",
+      "I.da",
+      "I.db",
+      "@yaw1",
+      "@pitch1",
+      "@yaw2",
+      "@pitch2"
+    ],
+    "rows": [
+      "O.dx",
+      "O.dh",
+      "O.da",
+      "O.db"
+    ],
+    "A": [
+      [
+        1,
+        0,
+        0.1,
+        0,
+        0.2,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0.1,
+        0,
+        0.2,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        1,
+        0,
+        2,
+        0,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        1,
+        0,
+        2,
+        0,
+        2
+      ]
+    ],
+    "constraints": [
+      {
+        "use": "target",
+        "lhs": "O.dx",
+        "cmp": "==",
+        "rhs": 0
+      },
+      {
+        "use": "target",
+        "lhs": "O.dh",
+        "cmp": "==",
+        "rhs": 0
+      },
+      {
+        "use": "target",
+        "lhs": "O.da",
+        "cmp": "==",
+        "rhs": 0
+      },
+      {
+        "use": "target",
+        "lhs": "O.db",
+        "cmp": "==",
+        "rhs": 0
+      }
+    ]
+  },
+  "placement": {
+    "board_mm": [
+      300,
+      200
+    ],
+    "grid_mm": 12.5,
+    "height_mm": 62.5,
+    "motorized": 0,
+    "ports": {
+      "I": {
+        "point_mm": [
+          100,
+          100
+        ],
+        "direction": [
+          0,
+          1
+        ]
+      },
+      "O": {
+        "point_mm": [
+          200,
+          100
+        ],
+        "direction": [
+          0,
+          1
+        ]
+      }
+    }
+  }
+}

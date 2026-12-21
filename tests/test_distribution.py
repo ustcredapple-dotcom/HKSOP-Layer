@@ -5,6 +5,8 @@ import re
 import unittest
 from pathlib import Path
 
+import hksop_library
+
 import hksop
 from hksop.library.models import MODELS
 from hksop.tools import run
@@ -31,7 +33,7 @@ class Distribution(unittest.TestCase):
         self.assertTrue((PLUGIN / "skills/optical-design/SKILL.md").is_file())
 
     def test_catalog_and_query_are_complete(self):
-        data = load(PLUGIN / "hksop/library/lbtek.json")
+        data = load(Path(hksop_library.__file__).with_name("lbtek.json"))
         self.assertEqual(len(data["parts"]), 92)
         self.assertEqual(sum("proxy_sku" in x for x in data["parts"].values()), 3)
         declared = {(m.ID, k) for m in MODELS.values() for k in m.OPS}
@@ -44,6 +46,9 @@ class Distribution(unittest.TestCase):
             "steering": "search",
             "drift": "diagnose",
             "double_pass": "tune",
+            "spot": "joint",
+            "polarizer": "trace",
+            "coupling": "align",
         }
         self.assertEqual({x.stem for x in (PLUGIN / "hksop/examples").glob("*")}, set(actions))
         for name, action in actions.items():
@@ -61,6 +66,15 @@ class Distribution(unittest.TestCase):
                     self.assertEqual(
                         result["mapping"]["fields"]["O.freqShift"]["range"], [150, 170]
                     )
+                elif name == "spot":
+                    self.assertEqual(result["state"], "pass")
+                    self.assertEqual(result["corners"], 4)
+                elif name == "polarizer":
+                    self.assertAlmostEqual(result["outputs"]["T"]["power"], 60)
+                    self.assertAlmostEqual(result["outputs"]["R"]["power"], 30)
+                elif name == "coupling":
+                    self.assertEqual(result["minimum_count"], 2)
+                    self.assertEqual(result["replayed_corners"], 16)
                 elif name == "steering":
                     self.assertEqual(result["state"], "pass")
                     self.assertEqual(list(result["tried"][-1]["witness"].values()), [4])

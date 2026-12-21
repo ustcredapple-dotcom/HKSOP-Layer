@@ -1,1 +1,1 @@
-"""Document semantics, validation and resolution of declared operators."""
+"""Compatibility imports for hksop_language."""

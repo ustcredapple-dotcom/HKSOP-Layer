@@ -1,0 +1,24 @@
+{
+  "document": {
+    "format": "HKSOP/0.7", "id": "Polarization", "mode": "candidate", "root": "Module",
+    "vectors": {
+      "A": {"v": {"dx": 100, "dh": -40, "da": 500, "db": 200,
+          "lambda": 399, "power": 90, "s1": 90, "s2": 0, "s3": 0}},
+      "H": {}, "T": {}, "R": {}
+    },
+    "factors": {
+      "theta": {"role": "control", "unit": "deg", "value": 17.632194841377327, "range": [0, 45]}
+    },
+    "maps": {
+      "Module": {"op": "group", "children": ["Waveplate", "Splitter"], "in": ["A"], "out": ["T", "R"]},
+      "Waveplate": {"op": "bench_hwp", "in": ["A"], "out": ["H"],
+        "params": {"fields": ["dx","dh","da","db","lambda","power","s1","s2","s3"], "axis": "@theta"}},
+      "Splitter": {"op": "bench_pbs", "in": ["H"], "out": ["T","R"],
+        "params": {"fields": ["dx","dh","da","db","lambda","power","s1","s2","s3"]}}
+    },
+    "constraints": [
+      {"use": "target", "lhs": "T.power", "cmp": "==", "rhs": 60, "tol": 0.000001},
+      {"use": "target", "lhs": "R.power", "cmp": "==", "rhs": 30, "tol": 0.000001}
+    ]
+  }
+}

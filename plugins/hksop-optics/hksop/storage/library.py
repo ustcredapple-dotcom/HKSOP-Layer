@@ -7,7 +7,7 @@ from pathlib import Path
 from stat import S_ISREG
 
 from hksop.language import core
-from hksop.library import records
+from hksop.library import module, records
 from hksop.storage import local
 
 
@@ -265,3 +265,8 @@ def attach(root):
     with local.exclusive() as home:
         local.replace(home / "library.path", str(root) + "\n")
     return {**report, "active": attached() == root}
+
+
+def read_module(folder):
+    """Load the two-file package through the CLI's local storage boundary."""
+    return module.read(folder)

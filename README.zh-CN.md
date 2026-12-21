@@ -10,7 +10,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
-[安装](#安装) · [数学语言](plugins/hksop-optics/hksop/language/README.zh-CN.md) · [运行一次设计](#运行一次设计) · [工具目录](#工具目录) · [器件库与规范](#器件库与规范) · [软件架构](#软件架构) · [验证范围](#验证范围)
+[安装](#安装) · [数学语言](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/README.zh-CN.md) · [运行一次设计](#运行一次设计) · [工具目录](#工具目录) · [器件库与规范](#器件库与规范) · [软件架构](#软件架构) · [验证范围](#验证范围)
 
 </div>
 
@@ -20,13 +20,22 @@
 
 > **为什么需要三个调节自由度？** 把 100 mW 无损地分成三路，确定其中两路的功率后，第三路也随之确定。为了让任意一路调功时保持另外两路不变，示例在各支路加入可调衰减，并把弃光纳入功率账。此时工作点的功率雅可比矩阵达到秩 3。
 
+## Layer 负责光路调度和工程规范
+
+[四库分工与完整复现](docs/architecture.zh-CN.md) · [输入矢量、矩阵和约束](docs/examples/pair-design.json) · [联合对准规范](plugins/hksop-optics/hksop/standards/engineering/coupling.md) · [递归设计与覆盖范围](docs/relations.zh-CN.md)
+
+[Language](https://github.com/ustcredapple-dotcom/HKSOP-Language) 解释映射与约束。[Library](https://github.com/ustcredapple-dotcom/HKSOP-Library) 提供器件事实。[Creator](https://github.com/ustcredapple-dotcom/HKSOP-Creator) 用一件 STEP 和一份映射交付新模块。Layer 负责连接、选型、求解调度、布局、工程校验和出图。[Planner](https://github.com/ustcredapple-dotcom/HKSOP-Planner) 独立提供空间与台面边界。
+
+**功率可调和轴线可调分别验收。** 默认一分三布局在每个接收头前各设一对双轴镜。功率秩为 3，空间秩为 12。PBS 透射、反射和接收头摆放分别计入误差。缺预算时，联合对准保留 `unknown`。对比[共用一对的反例](docs/examples/shared-pair.json)与[共路镜只负责一路的修正例](docs/examples/reference-and-branches.json)。
+
 ## 安装
 
-需要 Python 3.11 或更高版本。AI 模型由宿主提供，插件通过本机标准输入输出通信。逻辑、选型和求解只用标准库。实物投影和三维装配需要在宿主使用的 Python 环境中安装可选 CAD 依赖。
+需要 Python 3.11 或更高版本。AI 模型由宿主提供，插件通过本机标准输入输出通信。安装时需要 Git。Python 依赖锁定至 Language 和 Library 的具体提交。实物投影和三维装配需要在宿主使用的 Python 环境中安装可选 CAD 依赖。
 
-**Codex** · 确认宿主环境中 `python3` 指向受支持的版本，再添加插件源并安装。
+**Codex** · 在宿主调用的 `python3` 环境中安装引擎和固定版本的依赖，再添加插件。
 
 ```sh
+python3 -m pip install "git+https://github.com/ustcredapple-dotcom/HKSOP-Layer.git"
 codex plugin marketplace add ustcredapple-dotcom/HKSOP-Layer
 codex plugin add hksop-optics@hksop
 ```
@@ -129,6 +138,9 @@ echo '{"kind":"mirror","wavelength_nm":532,"aperture":{"radius_mm":5,"incidence_
 | 描述问题，查询能改变某个矢量分量的操作 | `example` · `validate` · `query` |
 | 查找候选型号，校核规格，绑定共用实物 | `size_optics` · `select` · `check_part` · `bind` |
 | 保留约束，局部修改或回退光路 | `create` · `replace` · `merge` · `set_factors` · `rollback` |
+| 按矩阵选取封装件并检查安装格点 | [`module_layout`](docs/architecture.zh-CN.md) |
+| 检查各耦合头是否能同时对准 | [`coupling_audit`](plugins/hksop-optics/hksop/standards/engineering/coupling.md) |
+| 联合可控性和受限转向设计 | `joint` · `align` |
 | 比较拓扑，综合候选，安排空间布局 | `search` · `propose` · `layout` |
 | 计算工作点，反求参数，分析自由度和误差 | `compile` · `trace` · `solve` · `diagnose` |
 | 推导射频可调性，检查联合范围，反求各阶段设定 | [`tune`](plugins/hksop-optics/skills/optical-design/references/tuning.md) |
@@ -192,12 +204,13 @@ echo '{"requirements":{"axis":"yaw","value":3.5,"mount":"post"}}' | hksop adjust
 | 填写新器件、审核图模和依赖 | [入库指南与可校验示例](plugins/hksop-optics/hksop/standards/intake.md) |
 | 采集偏好、区分一次性例外、更新排序 | [调研与变更规则](plugins/hksop-optics/hksop/standards/preferences.md) |
 | 逐面检查光斑、选型与重排 | [投影孔径与整套选型](plugins/hksop-optics/hksop/standards/engineering/aperture.md) |
+| 核对共路与支路补偿 | [多路光纤耦合的独立对准](plugins/hksop-optics/hksop/standards/engineering/coupling.md) |
 | 复建总装、核对光轴和全行程 | [三维装配与图册](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | 标尺寸、公差、孔、螺纹和镭雕 | [二维制图](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
 | 区分工程审阅和加工交付 | [加工包与复验](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
 | 实物建模和验收 | [Realization](plugins/hksop-optics/hksop/standards/realization.md) |
 
-七份规范也通过 MCP 资源提供。装配检查覆盖静态几何。动态行程、加工图和生产签署需分别核验。
+八份规范也通过 MCP 资源提供。装配检查覆盖静态几何。动态行程、加工图和生产签署需分别核验。
 
 ## 软件架构
 
@@ -205,9 +218,9 @@ AI 通过 [MCP](plugins/hksop-optics/hksop/mcp.py) 调用工具。[命令行](pl
 
 | 模块 | 职责 | 可以依赖的内部层 |
 | --- | --- | --- |
-| [`language`](plugins/hksop-optics/hksop/language) | 矢量、映射、单位和约束 | 无 |
-| [`library`](plugins/hksop-optics/hksop/library) | 物理模型及可追溯器件参数 | `language` |
-| [`engine`](plugins/hksop-optics/hksop/engine) | 光束传播、约束求解和误差分析 | `language` · `library` |
+| [`language`](https://github.com/ustcredapple-dotcom/HKSOP-Language) | 外部包，含矢量、映射、单位、约束与通用求解 | 无 |
+| [`library`](https://github.com/ustcredapple-dotcom/HKSOP-Library) | 物理模型及可追溯器件参数 | `language` |
+| [`engine`](plugins/hksop-optics/hksop/engine) | 传播调度、物理域、联合对准和误差分析 | `language` · `library` |
 | [`design`](plugins/hksop-optics/hksop/design) | 设计修订、拓扑搜索和布局 | `language` · `library` · `engine` |
 | [`tools.py`](plugins/hksop-optics/hksop/tools.py) | 统一的操作注册表与输入校验 | `language` · `library` · `engine` · `design` · `drawing` |
 | [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | 审阅文件生成、核验和复算 | `language` · `library` · `engine` · `design` · `drawing` |
@@ -218,9 +231,9 @@ AI 通过 [MCP](plugins/hksop-optics/hksop/mcp.py) 调用工具。[命令行](pl
 | [`cad`](plugins/hksop-optics/hksop/cad) | Open CASCADE 几何运算和 STEP 回读 | — |
 | [`realization`](plugins/hksop-optics/hksop/realization) | 阶段执行、套件绑定与证据管理 | `language` · `engine` · `library` · `storage` · `drawing` · `cad` |
 
-[插件目录](plugins/hksop-optics)包含清单、技能和唯一一套 Python 实现。[依赖边界测试](tests/test_boundaries.py)检查循环引用与反向依赖。语言层只定义光路如何表达，不依赖具体厂商、求解器或调用协议。
+[插件目录](plugins/hksop-optics)保留 Layer 的调度程序、清单和技能。旧的语言和器件导入路径通过兼容转发调用外部包。[依赖边界测试](tests/test_boundaries.py)检查循环引用与反向依赖。两项外部依赖的提交固定在 [pyproject.toml](pyproject.toml)。
 
-- [语言规范](plugins/hksop-optics/skills/optical-design/references/language.md) · HKSOP/0.7 矢量、映射、约束、共享因素和周期角。
+- [语言规范](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md) · HKSOP/0.7 矢量、映射、约束、共享因素和周期角。
 - [物理模型与器件库](plugins/hksop-optics/skills/optical-design/references/optics.md) · 86 款 LBTEK 光学件、3 款 LBTEK 镜架和 3 款 Kungshu 镜架。Kungshu 借用对应 LBTEK 型号的参数，实际安装与标定仍需核实。
 - [空间布局](plugins/hksop-optics/skills/optical-design/references/layout.md) · 板面边界、端口、间隙、光束通道、搜索预算与能力范围。
 

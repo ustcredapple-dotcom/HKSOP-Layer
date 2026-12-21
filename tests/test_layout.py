@@ -190,7 +190,7 @@ class SynthesisTests(unittest.TestCase):
         design = Design.from_dict(json.loads(json.dumps(result["design"], allow_nan=False)))
         self.assertEqual(
             set(design.as_dict()["views"]),
-            {"compiled", "analysis", "layout", "trials", "parts", "power_balance"},
+            {"compiled", "analysis", "layout", "trials", "parts", "power_balance", "coupling"},
         )
         self.assertEqual(design.history[0]["document"], original["document"])
         self.assertEqual(design.view("layout")["outputs"], result["outputs"])

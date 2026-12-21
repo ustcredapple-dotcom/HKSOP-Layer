@@ -27,8 +27,6 @@ LAYERS = {
 }
 # A package is not a blanket license to depend on every sibling.
 PEERS = {
-    "library.adjustments": {"library.nominal", "library.motion"},
-    "library.supports": {"library.nominal"},
     "engine.sizing": {"engine.entrance"},
     "design.fanout": {"design.layout"},
     "drawing.preview": {"drawing.plan"},
@@ -42,14 +40,9 @@ PEERS = {
     },
     "realization.alternatives": {"realization.matching"},
     "realization.session": {"realization.pipeline"},
-    "library.records": {"library.adjustments", "library.motion"},
     "preferences.interview": {"preferences.policy"},
     "storage.profiles": {"storage.local"},
     "storage.library": {"storage.local"},
-    "language.compiler": {"language.core"},
-    "library.kits": {"library.aperture"},
-    "library.models": {"library.aom", "library.kits"},
-    "language.tuning": {"language.core"},
     "engine.pipeline": set(),
     "engine.point": {"engine.pipeline", "engine.entrance"},
     "engine.tuning": {
@@ -60,9 +53,23 @@ PEERS = {
         "engine.rf_domain",
     },
     "engine.rf_domain": {"engine.polynomial", "engine.pipeline"},
-    "engine.coverage": {"engine.polynomial"},
-    "engine.solver": {"engine.linear"},
+    "engine.coupling": {
+        "engine.point",
+        "engine.pipeline",
+        "engine.solver",
+        "engine.recovery",
+        "engine.linear",
+    },
+    "engine.partition": {"engine.point"},
+    "engine.joint": {
+        "engine.linear",
+        "engine.partition",
+        "engine.pipeline",
+        "engine.policy",
+        "engine.solver",
+    },
     "engine.analysis": {"engine.point", "engine.pipeline", "engine.solver"},
+    "design.modules": {"design.layout"},
     "design.search": {"design.document"},
     "design.synthesis": {"design.fanout", "design.document", "design.layout"},
 }
@@ -132,6 +139,27 @@ class Boundaries(unittest.TestCase):
             for line, name, alias, symbols in imports(tree, package):
                 location = f"{source}:{line} imports {name}"
                 if name.split(".")[0] != "hksop":
+                    if name.split(".")[0] in {"hksop_language", "hksop_library"}:
+                        external = {
+                            "engine.point": "hksop_language.point",
+                            "engine.pipeline": "hksop_language.observations",
+                            **{
+                                f"engine.{k}": "hksop_language"
+                                for k in (
+                                    "linear",
+                                    "solver",
+                                    "policy",
+                                    "coverage",
+                                    "polynomial",
+                                    "recovery",
+                                )
+                            },
+                        }
+                        if source.startswith(("language.", "library.")):
+                            self.assertEqual(name, "hksop_" + source.split(".")[0], location)
+                        else:
+                            self.assertEqual(name, external.get(source), location)
+                        continue
                     if source == "cad.solids" and name.split(".")[0] == "OCP":
                         continue
                     self.assertIn(name.split(".")[0], sys.stdlib_module_names, location)

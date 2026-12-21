@@ -1,0 +1,21 @@
+{
+  "document": {
+    "format": "HKSOP/0.7", "id": "Spot", "mode": "candidate", "root": "D",
+    "vectors": {
+      "A": {"frame": "local", "anchor": "z = 0 mm", "v": {
+        "dx": 100, "dh": -40, "da": "@alpha", "db": "@beta",
+        "lambda": 399, "power": 90, "s1": 90, "s2": 0, "s3": 0
+      }},
+      "B": {"frame": "local", "anchor": "z = 200 mm"}
+    },
+    "factors": {
+      "alpha": {"role": "control", "unit": "urad", "value": 500, "range": [-1000, 1000]},
+      "beta": {"role": "control", "unit": "urad", "value": 200, "range": [-1000, 1000]}
+    },
+    "maps": {
+      "D": {"op": "bench_space", "in": ["A"], "out": ["B"],
+        "params": {"fields": ["dx","dh","da","db","lambda","power","s1","s2","s3"], "length": 200}}
+    }
+  },
+  "requests": {"B.dx": [-100, 300], "B.dh": [-240, 160]}
+}

@@ -16,8 +16,16 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 ## Start with the boundary
 
 1. Identify input and output planes. Distinguish power at the coupler from power delivered into fiber. Record wavelength, power, polarization, required adjustability, mechanical limits and locked tolerances. Do not invent efficiencies or stability data. State assumptions explicitly when exploring.
-2. Write an HKSOP/0.7 intent with one unresolved map. Keep the user's constraints on the parent. Call `validate` for syntax. See [vectors, mappings and constraints](references/language.md).
+2. Write an HKSOP/0.7 intent with one unresolved map. Keep the user's constraints on the parent. Call `validate` for syntax. See [vectors, mappings and constraints](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md).
 3. Use `query` to find operations. Use `recommend` for eligible ranked optical SKUs. Compare `select` for unranked catalog data. Apply `check_part` before binding. Pass the ordered, deduplicated SKU choices to `propose` as `sku_order` so replay is independent of the current profile. Preserve links and distinguish Kungshu proxies. Use `bind` to share one physical control across visits to a lens or mirror. See [optical models](references/optics.md).
+
+## Independent receiver alignment
+
+Read [the alignment standard](../../hksop/standards/engineering/coupling.md) or `hksop://standards/engineering/coupling`. For each receiving fiber, compare the relative beam and head coordinates `dx, dh, da, db`. Specify an alignment setting with nonzero light. Treat head placement and each reflective or large transmissive exit as fixed installation errors, with explicit common and exit-specific factors. Include both PBS T and PBS R. Thin plates require a budget too.
+
+Reserve two separated two-axis mirrors per head after the last disturbing element. A pair before a split can serve at most one reference branch if all other branches have independent downstream compensation. Require equivalent joint evidence for alternatives. Use `coupling_audit` on the original graph and inspect `structure`, `coverage` and `missing`. Supply measured installation IDs only. Check lock noise at the same setting. Power rank, matching q and success at isolated heads cannot certify alignment.
+
+For packaged components, read their validated module data via Library. Use `module_layout` for one fixed-orientation atomic module with named ports, a matrix or an unknown target, grid and envelope constraints. Use `realize` for the supported physical station workflows.
 
 ## Engineering evidence
 
@@ -37,7 +45,7 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 
 - Call `example` with `name` set to `fiber`, `steering`, `drift` or `double_pass` to see a complete request. Replace example numbers and conditions with the user's actual requirements.
 - For general topology, propose one or more subgraphs for each unresolved operation. Call `search` with the parent document and a dictionary of rules. Inspect rejected candidates and the joint witness. Add an alternative when the budget or a rule family is exhausted. A result is scoped to the supplied rules.
-- For a passive fiber fan-out, `propose` can generate and compare candidates. Check `nominal`, `trials`, `rank`, `unresolved`, power balance, efficiency and geometry separately. For other graphs use `layout` with explicit envelopes and ports. Feed changed distances back into propagation parameters and recompute. See [engineering input](references/layout.md).
+- For a passive fiber fan-out, `propose` can generate and compare candidates. Check `nominal`, `trials`, `power_rank`, `coupling`, `unresolved`, power balance, efficiency and geometry separately. For other graphs use `layout` with explicit envelopes and ports. Feed changed distances back into propagation parameters and recompute. See [engineering input](references/layout.md).
 - For edits use `create`, then `replace`, `merge`, `set_factors` or `rollback` with `expected_rev`. Merge groups a boundary. Sharing a component requires a shared physical binding. Editing clears derived views.
 - Pass the source document and chosen models to `compile`, `trace`, `solve` or `diagnose`. Trace evaluates one setting. Solve returns a common nominal setting for supported affine graphs. Write a proposed witness into control values and retest locked acceptance. Diagnose separates exact bounds from local derivatives. A full local rank alone does not prove controllability over a finite range.
 - For RF control, use [tuning](references/tuning.md). Call `tune` on the complete optical graph. Read `mapping.fields` for the existing components, then check `joint`, `hold` and every stage. Never assume two visits to one device give independent controls. Never infer a sweep from a catalog carrier frequency.

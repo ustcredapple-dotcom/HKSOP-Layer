@@ -682,7 +682,9 @@ def svg(result):
     detail = escape(_name(drawing["scope"]))
     font = min(width / 60, max(width, height) / 72)
     pad = 5 * font
-    span, total = width + 2 * pad, height + 2 * pad
+    coupling = drawing.get("coupling")
+    extra = 0 if not coupling else font * (3 + 1.7 * ((len(coupling["assignments"]) + 2) // 3))
+    span, total = width + 2 * pad, height + 2 * pad + extra
     colors = {
         "hwp": "#fce3a5",
         "pbs": "#b8dff3",
@@ -699,7 +701,7 @@ def svg(result):
         '<rect x="-50%" y="-50%" width="200%" height="200%" fill="#f7fafc"/>',
         f'<g font-family="system-ui,sans-serif" fill="#16344a" font-size="{font:g}">',
         f'<text y="{-2 * font:g}" font-size="{1.35 * font:g}" font-weight="700">'
-        f"HKSOP  /  {width:g} × {height:g} mm  ·  {state}</text>",
+        f"HKSOP  /  {width:g} × {height:g} mm  ·  layout {state}</text>",
         f'<rect width="{width:g}" height="{height:g}" fill="white" stroke="#32566b" '
         f'stroke-width="{font / 7:g}"/>',
     ]
@@ -762,11 +764,46 @@ def svg(result):
                 f'text-anchor="middle" font-weight="650">{name}</text></g>',
             ]
         )
+    if "module" in drawing:
+        package = drawing["module"]
+        out.append(
+            f'<text text-anchor="end" x="{width:g}" y="{-2 * font:g}">Z {_num(package["height_mm"], 0):g} mm · grid {_num(package["grid_mm"], 0):g} mm</text>'
+        )
+        for xy in package["holes_mm"]:
+            x, y = _pair(xy)
+            out.append(
+                f'<circle cx="{x:g}" cy="{height - y:g}" r="{0.53 * font:g}" fill="white" stroke="#557083" stroke-width="0.7"/>'
+            )
+        for pin, datum in package["ports"].items():
+            x, y = _pair(datum["point_mm"])
+            dx, dy = _pair(datum["direction"])
+            start = -3.5 * font if datum["side"] == "in" else 0
+            x0, y0 = x + start * dx, height - y - start * dy
+            x1, y1 = x0 + 3.5 * font * dx, y0 - 3.5 * font * dy
+            angle = degrees(atan2(-dy, dx))
+            out.append(
+                f'<g fill="#c5521b"><path d="M{x0:g} {y0:g} L{x1:g} {y1:g}" stroke="#c5521b" stroke-width="1"/>'
+                f'<path transform="translate({x1:g} {y1:g}) rotate({angle:g})" d="M1 0 L-3 -1.8 L-3 1.8 Z"/>'
+                f'<circle cx="{x:g}" cy="{height - y:g}" r="1.7"/>'
+                f'<text x="{x + 1.35 * font:g}" y="{height - y + 0.4 * font:g}">{escape(_name(pin))}</text></g>'
+            )
     if drawing.get("issues"):
         note = escape(_name(drawing["issues"][0]))
         out.append(f'<text x="{width / 2:g}" y="{height / 2:g}" text-anchor="middle">{note}</text>')
     out.append(
         f'<text x="0" y="{height + 3.4 * font:g}">XY · lower left origin · nominal envelopes · '
-        "review only</text></g></svg>"
+        "review only</text>"
     )
+    if coupling:
+        status = escape(_name(coupling["state"]))
+        structure = escape(_name(coupling["structure"]))
+        out.append(
+            f'<text y="{height + 5.4 * font:g}" font-weight="700">Steering pairs · {structure}    /    Joint alignment · {status}</text>'
+        )
+        for i, (head, mirrors) in enumerate(coupling["assignments"].items()):
+            path = " → ".join([*mirrors, head]) if len(mirrors) == 2 else head + " · unassigned"
+            out.append(
+                f'<text x="{i % 3 * width / 3:g}" y="{height + (7.2 + 1.7 * (i // 3)) * font:g}">{escape(path)}</text>'
+            )
+    out.append("</g></svg>")
     return "\n".join(out)

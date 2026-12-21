@@ -10,7 +10,7 @@ English · [简体中文](README.zh-CN.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
-[Install](#install) · [Language](plugins/hksop-optics/hksop/language/README.md) · [Run a design](#run-a-design) · [Tool map](#tool-map) · [Library and standards](#library-and-standards) · [Architecture](#architecture) · [Verification](#verification)
+[Install](#install) · [Language](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/README.md) · [Run a design](#run-a-design) · [Tool map](#tool-map) · [Library and standards](#library-and-standards) · [Architecture](#architecture) · [Verification](#verification)
 
 </div>
 
@@ -20,13 +20,22 @@ Give an agent the input beam, target outputs and constraints. It proposes optica
 
 > **Why three controls?** Splitting 100 mW among three lossless outputs leaves two independent power ratios. To vary any output while holding the others fixed, the example adds adjustable attenuation and accounts for the rejected light. The local power Jacobian reaches rank 3.
 
+## Layer orchestrates layout and enforces engineering standards
+
+[Four-project walkthrough in Chinese](docs/architecture.zh-CN.md) · [Named matrix input](docs/examples/pair-design.json) · [Alignment standard](plugins/hksop-optics/hksop/standards/engineering/coupling.md)
+
+[Language](https://github.com/ustcredapple-dotcom/HKSOP-Language) defines the math. [Library](https://github.com/ustcredapple-dotcom/HKSOP-Library) owns component facts. [Creator](https://github.com/ustcredapple-dotcom/HKSOP-Creator) delivers a complete STEP and a mapping. Layer selects and connects modules, checks engineering constraints, revises layouts and draws a board. [Planner](https://github.com/ustcredapple-dotcom/HKSOP-Planner) supplies optional upstream spatial boundaries.
+
+**Check power and alignment separately.** Each default branch receives two steering mirrors after its last power gate. The example has power rank 3 and spatial rank 12. Transmitted and reflected PBS exits and the receiver mounts have distinct error budgets. Until those are supplied, joint alignment remains `unknown`. Compare the [shared pair](docs/examples/shared-pair.json) with the [reference plus two local pairs](docs/examples/reference-and-branches.json).
+
 ## Install
 
-Python 3.11+ and an AI host run the local stdio plugin. Logic, selection and solving use the standard library. For STEP projection and assembly, install the optional CAD extra in the interpreter used by the host.
+Python 3.11+ and an AI host run the local stdio plugin. Git is required at install time to fetch pinned Language and Library revisions. For STEP projection and assembly, install the optional CAD extra in the interpreter used by the host.
 
-**Codex** · Add the marketplace and install its single plugin. Make sure `python3` on the host's PATH is version 3.11 or later.
+**Codex** · Install the engine and pinned dependencies into the host's `python3` environment before enabling the marketplace plugin.
 
 ```sh
+python3 -m pip install "git+https://github.com/ustcredapple-dotcom/HKSOP-Layer.git"
 codex plugin marketplace add ustcredapple-dotcom/HKSOP-Layer
 codex plugin add hksop-optics@hksop
 ```
@@ -127,6 +136,9 @@ Use `size_optics` to intersect candidates across visits. Automatic stations in `
 | Describe a problem and look up available physics | `example` · `validate` · `query` |
 | Find candidates, check a specific part and share an instance | `size_optics` · `select` · `check_part` · `bind` |
 | Edit a graph without losing its constraints | `create` · `replace` · `merge` · `set_factors` · `rollback` |
+| Select a packaged module from a matrix and check its board datums | [`module_layout`](docs/architecture.zh-CN.md) |
+| Verify simultaneous alignment at all fiber receivers | [`coupling_audit`](plugins/hksop-optics/hksop/standards/engineering/coupling.md) |
+| Joint coverage and bounded steering design | `joint` · `align` |
 | Compare topologies and arrange components | `search` · `propose` · `layout` |
 | Compute a working point, solve targets and diagnose errors | `compile` · `trace` · `solve` · `diagnose` |
 | Infer RF tunability, verify joint ranges and recover stage settings | [`tune`](plugins/hksop-optics/skills/optical-design/references/tuning.md) |
@@ -190,12 +202,13 @@ Replace `./candidate` with your library directory or set `HKSOP_LIBRARY` to the 
 | Add parts and validate assets and dependencies | [Library contract and runnable fixture](plugins/hksop-optics/hksop/standards/intake.md) |
 | Interview users and handle corrections | [Preference lifecycle](plugins/hksop-optics/hksop/standards/preferences.md) |
 | Size each optical entrance and replan | [Projected aperture and installed hardware](plugins/hksop-optics/hksop/standards/engineering/aperture.md) |
+| Assign steering controls and budget PBS errors | [Joint fiber alignment](plugins/hksop-optics/hksop/standards/engineering/coupling.md) |
 | Reconstruct assemblies and check travel | [Assembly and illustrated guides](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | Specify dimensions, tolerances, threads and markings | [Engineering drawings](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |
 | Prepare and review manufacturing files | [Manufacturing package](plugins/hksop-optics/hksop/standards/engineering/manufacturing.md) |
 | Assemble and check mounted kits | [Realization](plugins/hksop-optics/hksop/standards/realization.md) |
 
-The seven guides are also MCP resources. Assembly verification is static. Drawing production, dynamic qualification and manufacturing sign-off remain separate.
+The eight guides are also MCP resources. Assembly verification is static. Drawing production, dynamic qualification and manufacturing sign-off remain separate.
 
 ## Architecture
 
@@ -203,9 +216,9 @@ Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugi
 
 | Module | Responsibility | Allowed internal layers |
 | --- | --- | --- |
-| [`language`](plugins/hksop-optics/hksop/language) | Vectors, maps, units and constraints | None |
-| [`library`](plugins/hksop-optics/hksop/library) | Physical models and part specifications | `language` |
-| [`engine`](plugins/hksop-optics/hksop/engine) | Propagation, constraint solving and error analysis | `language` · `library` |
+| [`language`](https://github.com/ustcredapple-dotcom/HKSOP-Language) | External vectors, maps, units, constraints and generic solvers | None |
+| [`library`](https://github.com/ustcredapple-dotcom/HKSOP-Library) | Physical models and part specifications | `language` |
+| [`engine`](plugins/hksop-optics/hksop/engine) | Propagation, physical domains, alignment and error analysis | `language` · `library` |
 | [`design`](plugins/hksop-optics/hksop/design) | Revisions, topology search and placement | `language` · `library` · `engine` |
 | [`tools.py`](plugins/hksop-optics/hksop/tools.py) | Operation registry and input validation | `language` · `library` · `engine` · `design` · `drawing` |
 | [`delivery.py`](plugins/hksop-optics/hksop/delivery.py) | Review files, integrity checks and replay | `language` · `library` · `engine` · `design` · `drawing` |
@@ -216,9 +229,9 @@ Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugi
 | [`cad`](plugins/hksop-optics/hksop/cad) | Open CASCADE geometry and STEP readback | — |
 | [`realization`](plugins/hksop-optics/hksop/realization) | Ordered stages, station binding and evidence | `language` · `engine` · `library` · `storage` · `drawing` · `cad` |
 
-One [deployable package](plugins/hksop-optics) contains the manifest, skill and Python implementation. The [dependency tests](tests/test_boundaries.py) reject cycles and reverse imports. The language has no knowledge of brands, solvers or transports.
+The [plugin](plugins/hksop-optics) contains the Layer engine, manifest and skill. Compatibility imports preserve old Python paths. [Boundary tests](tests/test_boundaries.py) reject reverse dependencies. The two external packages are pinned in [pyproject.toml](pyproject.toml).
 
-- [Language](plugins/hksop-optics/skills/optical-design/references/language.md) · HKSOP/0.7 vectors, mappings, constraints, shared factors and angular periods.
+- [Language](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md) · HKSOP/0.7 vectors, mappings, constraints, shared factors and angular periods.
 - [Models and catalog](plugins/hksop-optics/skills/optical-design/references/optics.md) · 86 LBTEK optical entries, three LBTEK mounts and three Kungshu mount proxies. Confirm actual fit and calibration.
 - [Layout](plugins/hksop-optics/skills/optical-design/references/layout.md) · Board boundaries, ports, clearances, beam corridors, search budget and limits.
 

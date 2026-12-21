@@ -1,1 +1,1 @@
-"""Physical laws and supplier data. No search or design policy."""
+"""Compatibility imports for hksop_library."""

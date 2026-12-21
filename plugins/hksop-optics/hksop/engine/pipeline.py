@@ -2,40 +2,13 @@
 
 from fractions import Fraction as Q
 
+from hksop_language.observations import validate_observations
+
 from hksop.language import core
 from hksop.language.compiler import compose
 from hksop.language.core import check
 from hksop.library import aom, kits, models
 from hksop.library.models import MODELS
-
-
-def validate_observations(doc):
-    """Reject future controls or noise, even behind intermediate optical ports."""
-    if "contract" not in doc:
-        return
-    dependencies = {}
-
-    def deps(term):
-        if isinstance(term, list) and term[0] != "lit":
-            terms = term[4:] if term[0] == "scale" else term[1:]
-            return set().union(*(deps(t) for t in terms))
-        if isinstance(term, str):
-            if term.startswith("@"):
-                return {term[1:]}
-            if term not in dependencies:
-                raise core.Unknown("unbound observation: " + term)
-            return dependencies[term]
-        return set()
-
-    for v in doc["maps"][doc["root"]]["in"]:
-        for field, term in doc["vectors"][v].get("v", {}).items():
-            dependencies[v + "." + field] = deps(term)
-    for key in core.validate(doc, resolved=True):
-        for ref, term in doc["maps"][key]["expr"].items():
-            dependencies[ref] = deps(term)
-    for term in doc["contract"]["observe"]:
-        bad = sorted(k for k in deps(term) if doc["factors"][k]["role"] in ("control", "noise"))
-        check(not bad, "observation depends on later control/noise: " + str(bad))
 
 
 def optical_ports(compiled):

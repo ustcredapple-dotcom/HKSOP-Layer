@@ -9,7 +9,10 @@ description = "Agent tools for optical design, exact constraint solving and layo
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "hksop-language @ git+https://github.com/ustcredapple-dotcom/HKSOP-Language.git@b66576991c24386bc03a4cae63e1a8fbe5a5a281",
+    "hksop-library @ git+https://github.com/ustcredapple-dotcom/HKSOP-Library.git@76d655c5957155d6d3a35bb15c21dbab24d6f131",
+]
 
 [project.optional-dependencies]
 cad = ["cadquery-ocp>=8.0.1,<9"]
@@ -26,7 +29,7 @@ include = ["hksop*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-hksop = ["library/lbtek.json", "library/standard_kits.json", "library/adjustments.json", "examples/*.json", "realization/*.json", "standards/*.md", "standards/engineering/*.md"]
+hksop = ["examples/*.json", "realization/*.json", "standards/*.md", "standards/engineering/*.md"]
 
 [tool.setuptools.dynamic]
 version = {attr = "hksop.__version__"}

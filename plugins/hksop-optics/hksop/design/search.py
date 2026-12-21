@@ -4,6 +4,7 @@ from collections import deque
 
 from hksop.design.document import Design
 from hksop.engine.analysis import diagnose
+from hksop.engine.coupling import screen
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.language import core
@@ -131,6 +132,12 @@ def search(problem, *, budget=128):
                 design.record(
                     "bindings", {"catalogs": problem.get("catalogs", []), "standards": standards}
                 )
+            if alignment := screen(d):
+                design.record("coupling", alignment)
+                if state == "pass" and alignment["structure"] == "fail":
+                    state, reason = "fail", "receiver_alignment_structure"
+                elif state == "pass" and alignment["state"] != "pass":
+                    state, reason = "unknown", "receiver_alignment_unverified"
             design.record("compiled", c)
             design.record("analysis", r)
             cost = sum(m["op"] != "group" for m in d["maps"].values())
@@ -139,6 +146,7 @@ def search(problem, *, budget=128):
                     state=state,
                     choices=path,
                     leaf_count=cost,
+                    coupling=alignment,
                     rev=design.rev,
                     targets=r["targets"],
                     counterexample=robust.get("counterexample"),

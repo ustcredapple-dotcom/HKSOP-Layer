@@ -21,6 +21,7 @@ from hksop.language import core
 
 FORMAT = "HKSOP-Delivery/1"
 _BASE = {"request.json", "result.json", "manifest.json"}
+_MODULE = _BASE | {"board.svg"}
 _EARLY_PROPOSAL = _BASE | {"board.svg", "bom.csv"}
 _PROPOSAL = _EARLY_PROPOSAL | {"logic.svg"}
 _COLUMNS = ("instance", "kind", "brand", "sku", "proxy", "status", "source")
@@ -96,6 +97,8 @@ def render(action: str, request: dict, result: dict) -> dict[str, bytes]:
             files["bom.csv"] = _bom(views["parts"]["payload"])
         except (KeyError, IndexError, TypeError, AttributeError, ArithmeticError) as exc:
             raise ValueError("invalid proposal views") from exc
+    if action == "module_layout" and result.get("layout"):
+        files["board.svg"] = svg(plain(core.loads(core.dumps(result["layout"])))).encode("utf-8")
     files["manifest.json"] = _manifest(action, files)
     return files
 
@@ -129,7 +132,7 @@ def _snapshot(root):
     """Read a fixed, flat set of regular files. Never open a path from the manifest."""
     core.check(not root.is_symlink() and root.is_dir(), "expected a regular bundle directory")
     names = {item.name for item in root.iterdir()}
-    core.check(names in (_BASE, _PROPOSAL, _EARLY_PROPOSAL), "unexpected bundle file set")
+    core.check(names in (_BASE, _PROPOSAL, _EARLY_PROPOSAL, _MODULE), "unexpected bundle file set")
     files = {}
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     for name in sorted(names):
