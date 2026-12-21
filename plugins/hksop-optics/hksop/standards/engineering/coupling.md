@@ -42,7 +42,13 @@ r=b+Ju+Ge+Hw,\qquad
 
 ## 调用与报告
 
-运行 `hksop coupling_audit docs/examples/shared-pair.json` 和 `hksop coupling_audit docs/examples/reference-and-branches.json`。两个例子均为合成数据。
+从 Layer 仓库根目录运行下列三个合成算例。第一和第二个算例保持头的位置、PBS 偏差和验收公差不变，便于单独比较控制分配。
+
+```sh
+hksop coupling_audit docs/examples/shared-pair.json
+hksop coupling_audit docs/examples/same-offsets.json
+hksop coupling_audit docs/examples/reference-and-branches.json
+```
 
 - 输入 `document` 为原生 HKSOP/0.7 的 `bench@1` 图，各接收头以 `bench_coupler` 结束并暴露在根输出。程序沿实际连接展开嵌套组。共路双镜和分光后的独立双镜都保留原有控制 ID。
 - 第一次可仅提交 `document`，按 `missing` 补充 `coupling.offsets` 的各出射面与接收面，以及 `coupling.tolerances` 的逐头上限。每处都要给四个分量，可显式声明已知常数，偏差也可引用同单位 `@因素` 或其和、差。PBS 使用映射名加 `.T` 和 `.R`。
@@ -50,4 +56,10 @@ r=b+Ju+Ge+Hw,\qquad
 - `structure` 检查标准双镜布置、实体与联合秩。`coverage` 只说明所给空间误差模型的行程与容差是否覆盖。`illumination` 另查声明的对准工作点，暗口或域外状态不得据此通过。直接作用在控制轴上的标量行程约束会收紧可用区间，涉及额外耦合关系且尚未联合求证时保留未知。`state` 合并各项，`manufacturing_released` 永为 `false`。原文档的其他光学与机械约束仍由各自检查负责。
 - `propose` 默认在每个头前预留独立双镜。显式 `steering: false` 仅供比较名义功率，报告仍会暴露不合格的对准结构。`rank` 保持旧的功率语义，`power_rank` 同值，空间秩看 `coupling.spatial.rank`。俯视图分别标明排布状态和联合对准状态。
 
-反例中三个头的横向偏差为 +10、−10、0 µm，各容许 1 µm。三路同向等增益时，公共位移必须同时落在 [9,11]、[−11,−9]、[−1,1]，交集为空。修正例保留一对共路镜给 A，另给 B 和 C 各一对，并显式加入分光端与头的安装区间。这是两个独立教学工况，不能据此给实物标定。
+### 三个头与一组旋钮
+
+1. [共路双镜](../../../../../docs/examples/shared-pair.json)中，三个头的横向偏差为 +10、−10、0 µm，各容许 1 µm。三路同向等增益时，公共位移必须同时落在 [9,11]、[−11,−9]、[−1,1]，交集为空。即便三个头恰好都偏移 +10 µm，当前一次的 `coverage` 可通过，独立校正的 `structure` 仍失败。
+2. [同一组偏差，B、C 增加独立双镜](../../../../../docs/examples/same-offsets.json)。每对镜相距 100 mm。两镜转角一正一负，出射角变化抵消，第一镜的水平转角乘以 0.2 得到位移（µrad 转 µm）。共路镜转 (+50, −50) µrad，光斑移动 +10 µm，对准 A。保持共路设定，B 的两镜转 (−100, +100) µrad，C 的两镜转 (−50, +50) µrad，分别补 −20、−10 µm。按同一组设定计算，十二项残差同时为零。
+3. [安装区间与锁后噪声](../../../../../docs/examples/reference-and-branches.json)另设 29 个可观测安装因素和一项锁后误差。各轴可用范围为 ±250 µrad。这组仿射策略需要的最大绝对转角是 54 µrad，A 的横向残差落在 ±0.5 µm，其余十一项为零。换用其他安装条件必须重算。
+
+算例的位移系数、已知零偏差和行程只适用于给定模型。真正的耦合还要核对实物参数与效率。

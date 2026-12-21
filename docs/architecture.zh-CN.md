@@ -50,6 +50,7 @@ CLI 的 `--module` 只读本地目录并校验两份文件的绑定。MCP 和 Py
 hksop propose --example fiber --bundle three-heads
 hksop verify three-heads
 hksop coupling_audit docs/examples/shared-pair.json
+hksop coupling_audit docs/examples/same-offsets.json
 hksop coupling_audit docs/examples/reference-and-branches.json
 ```
 
@@ -58,8 +59,11 @@ hksop coupling_audit docs/examples/reference-and-branches.json
 | 案例 | 每路分别看 | 三路同时看 | 结论 |
 | --- | --- | --- | --- |
 | 三路共用同一对镜 | 每路秩 4 | 联合秩 4，每路保持另外两路不动时秩 0 | 给定 ±1 µm 容差和互相冲突的偏差，无共同解 |
-| 共路镜负责 A，B、C 分别有一对 | 每路秩 4 | 联合秩 12，每路仍独立保留 4 维 | 合成的安装与锁后区间有共同调节策略 |
+| 同一组偏差，B、C 各增加一对镜 | 每路秩 4 | 联合秩 12 | A 用共路 +10 µm，B 和 C 各补 −20、−10 µm，十二项残差同时归零 |
+| 共路镜负责 A，B、C 各有一对，另引入安装区间 | 每路秩 4 | 联合秩 12，每路仍独立保留 4 维 | 合成的安装与锁后区间有共同调节策略 |
 | `propose --example fiber` 默认三个独立末段 | 每路秩 4 | 联合秩 12 | 功率工作点通过，缺安装偏差和锁后预算，实际对准待验 |
+
+默认的分光候选及镜架使用 LBTEK。历史工程可用 `sku_order` 点名代理镜架，清单会标注代理关系和未核实状态。
 
 这些例子不提供实物公差。若只计算甲路、再用另一组共路设定计算乙路，不能拿两次结果担保同时工作。没有测得的安装量不自动置零。已知被背面挡住时，没有可交付的那束光。缺模型、缺标定、命中背面和数学无解要分别报告。
 

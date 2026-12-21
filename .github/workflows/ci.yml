@@ -47,5 +47,6 @@ jobs:
           hksop verify paired
           python -c 'import json; r = json.load(open("paired/result.json")); assert r["module"]["id"] == "Pair625" and r["matrix_checked"] and set(r["outputs"]["O"].values()) == {0}'
           hksop coupling_audit docs/examples/shared-pair.json > negative.json
+          hksop coupling_audit docs/examples/same-offsets.json > matched.json
           hksop coupling_audit docs/examples/reference-and-branches.json > positive.json
-          python -c 'import json; assert [json.load(open(k + ".json"))["state"] for k in ("negative", "positive")] == ["fail", "pass"]'
+          python -c 'import json; assert [json.load(open(k + ".json"))["state"] for k in ("negative", "matched", "positive")] == ["fail", "pass", "pass"]'

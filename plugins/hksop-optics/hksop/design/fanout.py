@@ -172,11 +172,12 @@ def _details(coarse, sizes, gap, beam):
     return nodes, edges, distance, incoming, outgoing
 
 
-def _mounts(row, table, rank, *, prefer_proxy=False):
+def _mounts(row, table, rank):
+    """Only an explicit SKU request can admit a legacy proxy to the shortlist."""
     choices = select("mount", None, diameter_mm=row["diameter_mm"], axes=2)
     return sorted(
-        choices,
-        key=lambda k: (rank.get(k, len(rank)), ("proxy_sku" in table[k]) != prefer_proxy, k),
+        (k for k in choices if table[k]["brand"] == "LBTEK" or k in rank),
+        key=lambda k: (rank.get(k, len(rank)), k),
     )
 
 
@@ -323,8 +324,8 @@ def _mount(name, evidence, table):
 
 
 def provisional_mount(name, mirror, table, rank):
-    """Preserve the provisional Kungshu preference only for compatible mirrors."""
-    options = _mounts(table[mirror], table, rank, prefer_proxy=True) if mirror else []
+    """Apply the same mount policy before and after a beam profile is known."""
+    options = _mounts(table[mirror], table, rank) if mirror else []
     evidence = dict(mount=options[0] if options else None, mount_options=options)
     return _mount(name, evidence, table)
 

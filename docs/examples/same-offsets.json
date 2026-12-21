@@ -1,0 +1,127 @@
+{
+  "document": {
+    "format": "HKSOP/0.7",
+    "mode": "candidate",
+    "id": "ThreeHeads",
+    "root": "All",
+    "factors": {
+      "xCommon1": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "yCommon1": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "xCommon2": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "yCommon2": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "xPairB1": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "yPairB1": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "xPairB2": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "yPairB2": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "xPairC1": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "yPairC1": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "xPairC2": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]},
+      "yPairC2": {"role": "control", "unit": "urad", "value": 0, "range": [-250, 250]}
+    },
+    "maps": {
+      "Common1": {
+        "in": ["I"],
+        "out": ["Common1Out"],
+        "op": "bench_mirror",
+        "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "turn": ["@xCommon1"], "tilt": ["@yCommon1"]},
+        "hardware": "Common1"
+      },
+      "CommonSpan": {"in": ["Common1Out"], "out": ["CommonSpanOut"], "op": "bench_space", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "length": 100}},
+      "Common2": {
+        "in": ["CommonSpanOut"],
+        "out": ["Common2Out"],
+        "op": "bench_mirror",
+        "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "turn": ["@xCommon2"], "tilt": ["@yCommon2"]},
+        "hardware": "Common2"
+      },
+      "P": {"in": ["Common2Out"], "out": ["PT", "PR"], "op": "bench_pbs", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"]}, "hardware": "P"},
+      "H": {"in": ["PT"], "out": ["HOut"], "op": "bench_hwp", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "axis": 22.5}, "hardware": "H"},
+      "Q": {"in": ["HOut"], "out": ["QT", "QR"], "op": "bench_pbs", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"]}, "hardware": "Q"},
+      "LastA": {"in": ["PR"], "out": ["LastAOut"], "op": "bench_space", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "length": 50}},
+      "HeadA": {"in": ["LastAOut"], "out": ["A"], "op": "bench_coupler", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "eta": 1}, "hardware": "HeadA"},
+      "PairB1": {
+        "in": ["QT"],
+        "out": ["PairB1Out"],
+        "op": "bench_mirror",
+        "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "turn": ["@xPairB1"], "tilt": ["@yPairB1"]},
+        "hardware": "PairB1"
+      },
+      "PairBSpan": {"in": ["PairB1Out"], "out": ["PairBSpanOut"], "op": "bench_space", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "length": 100}},
+      "PairB2": {
+        "in": ["PairBSpanOut"],
+        "out": ["PairB2Out"],
+        "op": "bench_mirror",
+        "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "turn": ["@xPairB2"], "tilt": ["@yPairB2"]},
+        "hardware": "PairB2"
+      },
+      "LastB": {"in": ["PairB2Out"], "out": ["LastBOut"], "op": "bench_space", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "length": 50}},
+      "HeadB": {"in": ["LastBOut"], "out": ["B"], "op": "bench_coupler", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "eta": 1}, "hardware": "HeadB"},
+      "PairC1": {
+        "in": ["QR"],
+        "out": ["PairC1Out"],
+        "op": "bench_mirror",
+        "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "turn": ["@xPairC1"], "tilt": ["@yPairC1"]},
+        "hardware": "PairC1"
+      },
+      "PairCSpan": {"in": ["PairC1Out"], "out": ["PairCSpanOut"], "op": "bench_space", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "length": 100}},
+      "PairC2": {
+        "in": ["PairCSpanOut"],
+        "out": ["PairC2Out"],
+        "op": "bench_mirror",
+        "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "turn": ["@xPairC2"], "tilt": ["@yPairC2"]},
+        "hardware": "PairC2"
+      },
+      "LastC": {"in": ["PairC2Out"], "out": ["LastCOut"], "op": "bench_space", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "length": 50}},
+      "HeadC": {"in": ["LastCOut"], "out": ["C"], "op": "bench_coupler", "params": {"fields": ["dx", "dh", "da", "db", "power", "s1", "s2", "s3"], "eta": 1}, "hardware": "HeadC"},
+      "All": {
+        "op": "group",
+        "in": ["I"],
+        "out": ["A", "B", "C"],
+        "children": ["Common1", "CommonSpan", "Common2", "P", "H", "Q", "LastA", "HeadA", "PairB1", "PairBSpan", "PairB2", "LastB", "HeadB", "PairC1", "PairCSpan", "PairC2", "LastC", "HeadC"]
+      }
+    },
+    "vectors": {
+      "I": {"v": {"dx": 0, "dh": 0, "da": 0, "db": 0, "power": 60, "s1": 0, "s2": 0, "s3": 0}},
+      "Common1Out": {},
+      "CommonSpanOut": {},
+      "Common2Out": {},
+      "PT": {},
+      "PR": {},
+      "HOut": {},
+      "QT": {},
+      "QR": {},
+      "LastAOut": {},
+      "A": {},
+      "PairB1Out": {},
+      "PairBSpanOut": {},
+      "PairB2Out": {},
+      "LastBOut": {},
+      "B": {},
+      "PairC1Out": {},
+      "PairCSpanOut": {},
+      "PairC2Out": {},
+      "LastCOut": {},
+      "C": {}
+    }
+  },
+  "coupling": {
+    "observed": [],
+    "offsets": {
+      "Common1": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "Common2": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "P.T": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "P.R": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "H": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "Q.T": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "Q.R": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "HeadA": {"dx": 10, "dh": 0, "da": 0, "db": 0},
+      "PairB1": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "PairB2": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "HeadB": {"dx": -10, "dh": 0, "da": 0, "db": 0},
+      "PairC1": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "PairC2": {"dx": 0, "dh": 0, "da": 0, "db": 0},
+      "HeadC": {"dx": 0, "dh": 0, "da": 0, "db": 0}
+    },
+    "tolerances": {"A": {"dx": 1, "dh": 1, "da": 1, "db": 1}, "B": {"dx": 1, "dh": 1, "da": 1, "db": 1}, "C": {"dx": 1, "dh": 1, "da": 1, "db": 1}}
+  }
+}

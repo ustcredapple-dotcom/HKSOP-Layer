@@ -46,6 +46,32 @@ class FiberAlignment(unittest.TestCase):
         self.assertIsNone(result["selected"])
         self.assertEqual(result["tried"][-1]["coupling"]["structure"], "fail")
 
+    def test_same_head_errors_are_corrected_by_private_mirrors(self):
+        base, fixed = example("shared-pair"), example("same-offsets")
+        for site, offset in base["coupling"]["offsets"].items():
+            self.assertEqual(fixed["coupling"]["offsets"][site], offset)
+        self.assertEqual(base["coupling"]["tolerances"], fixed["coupling"]["tolerances"])
+        r = check(fixed)
+        self.assertEqual(r["state"], "pass")
+        self.assertEqual(r["spatial"]["rank"], 12)
+        cert = r["coverage"]
+        values = {k: p[""] for k, p in cert["policy"].items()}
+        self.assertEqual([values["xCommon1"], values["xCommon2"]], [50, -50])
+        self.assertEqual([values["xPairB1"], values["xPairB2"]], [-100, 100])
+        self.assertEqual([values["xPairC1"], values["xPairC2"]], [-50, 50])
+        self.assertEqual(len(cert["residuals"]), 12)
+        for row in cert["residuals"].values():
+            self.assertEqual(sum(v * (values[k] if k else 1) for k, v in row.items()), 0)
+
+    def test_coincident_targets_do_not_prove_independent_adjustability(self):
+        req = example("shared-pair")
+        for name in ("HeadA", "HeadB", "HeadC"):
+            req["coupling"]["offsets"][name]["dx"] = 10
+        r = check(req)
+        self.assertEqual(r["coverage"]["state"], "pass")
+        self.assertEqual(r["structure"], "fail")
+        self.assertEqual(r["state"], "fail")
+
     def test_reference_and_private_corrections(self):
         r = check(example())
         self.assertEqual(r["state"], "pass")

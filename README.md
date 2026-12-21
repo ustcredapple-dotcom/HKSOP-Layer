@@ -232,7 +232,7 @@ Agents call the [MCP server](plugins/hksop-optics/hksop/mcp.py). The [CLI](plugi
 The [plugin](plugins/hksop-optics) contains the Layer engine, manifest and skill. Compatibility imports preserve old Python paths. [Boundary tests](tests/test_boundaries.py) reject reverse dependencies. The two external packages are pinned in [pyproject.toml](pyproject.toml).
 
 - [Language](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md) · HKSOP/0.7 vectors, mappings, constraints, shared factors and angular periods.
-- [Models and catalog](plugins/hksop-optics/skills/optical-design/references/optics.md) · 86 LBTEK optical entries, three LBTEK mounts and three Kungshu mount proxies. Confirm actual fit and calibration.
+- [Models and catalog](plugins/hksop-optics/skills/optical-design/references/optics.md) · 86 LBTEK optical entries, three LBTEK mounts and three Kungshu mount proxies. Fan-out proposals use LBTEK optics and mounts by default. A legacy proxy must be named in `sku_order` and still needs fit and calibration checks.
 - [Layout](plugins/hksop-optics/skills/optical-design/references/layout.md) · Board boundaries, ports, clearances, beam corridors, search budget and limits.
 
 ## Verification

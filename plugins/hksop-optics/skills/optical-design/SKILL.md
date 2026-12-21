@@ -17,7 +17,7 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 
 1. Identify input and output planes. Distinguish power at the coupler from power delivered into fiber. Record wavelength, power, polarization, required adjustability, mechanical limits and locked tolerances. Do not invent efficiencies or stability data. State assumptions explicitly when exploring.
 2. Write an HKSOP/0.7 intent with one unresolved map. Keep the user's constraints on the parent. Call `validate` for syntax. See [vectors, mappings and constraints](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md).
-3. Use `query` to find operations. Use `recommend` for eligible ranked optical SKUs. Compare `select` for unranked catalog data. Apply `check_part` before binding. Pass the ordered, deduplicated SKU choices to `propose` as `sku_order` so replay is independent of the current profile. Preserve links and distinguish Kungshu proxies. Use `bind` to share one physical control across visits to a lens or mirror. See [optical models](references/optics.md).
+3. Use `query` to find operations. Use `recommend` for eligible ranked optical SKUs. Compare `select` for unranked catalog data. Apply `check_part` before binding. Pass the ordered, deduplicated SKU choices to `propose` as `sku_order` so replay is independent of the current profile. Use LBTEK optics and mounts by default. Include a Kungshu proxy in `sku_order` only when explicitly requested, and retain its unverified status and reference link. Use `bind` to share one physical control across visits to a lens or mirror. See [optical models](references/optics.md).
 
 ## Independent receiver alignment
 

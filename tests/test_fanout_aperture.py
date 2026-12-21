@@ -68,6 +68,20 @@ class ApertureFanout(unittest.TestCase):
                 self.assertAlmostEqual(result["power_balance"]["residual_mw"], 0)
                 self.assertAlmostEqual(result["output_mw"]["C"], 80 / 3)
 
+    def test_no_proxy_in_default_shortlist_with_or_without_beam_spec(self):
+        table = catalog()
+        for radius in (None, 3):
+            req = fiber(radius, steering=True, board_mm=[350, 450])
+            req["sku_order"] = ["BDM1-A"]
+            parts = view(propose(req), "parts")
+            mounts = [p for p in parts if p["kind"] == "mount"]
+            self.assertGreaterEqual(len(mounts), 6)
+            for m in mounts:
+                self.assertEqual(m["brand"], "LBTEK")
+                self.assertIn(m["sku"], m["options"])
+                self.assertNotIn("proxy", m)
+                self.assertTrue(all(table[k]["brand"] == "LBTEK" for k in m["options"]))
+
     def test_legacy_steering_mount_still_requires_matching_size(self):
         req = fiber(steering=True)
         req["sku_order"] = ["LOUC2-DL", "LOUC1-LL"]

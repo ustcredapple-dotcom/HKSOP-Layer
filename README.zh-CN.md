@@ -234,7 +234,7 @@ AI 通过 [MCP](plugins/hksop-optics/hksop/mcp.py) 调用工具。[命令行](pl
 [插件目录](plugins/hksop-optics)保留 Layer 的调度程序、清单和技能。旧的语言和器件导入路径通过兼容转发调用外部包。[依赖边界测试](tests/test_boundaries.py)检查循环引用与反向依赖。两项外部依赖的提交固定在 [pyproject.toml](pyproject.toml)。
 
 - [语言规范](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md) · HKSOP/0.7 矢量、映射、约束、共享因素和周期角。
-- [物理模型与器件库](plugins/hksop-optics/skills/optical-design/references/optics.md) · 86 款 LBTEK 光学件、3 款 LBTEK 镜架和 3 款 Kungshu 镜架。Kungshu 借用对应 LBTEK 型号的参数，实际安装与标定仍需核实。
+- [物理模型与器件库](plugins/hksop-optics/skills/optical-design/references/optics.md) · 86 款 LBTEK 光学件、3 款 LBTEK 镜架和 3 款 Kungshu 镜架。分光布局默认使用 LBTEK 光学件和镜架。只有在 `sku_order` 明确点名时才纳入对应的 Kungshu 代理镜架，实际安装与标定仍需核实。
 - [空间布局](plugins/hksop-optics/skills/optical-design/references/layout.md) · 板面边界、端口、间隙、光束通道、搜索预算与能力范围。
 
 ## 验证范围

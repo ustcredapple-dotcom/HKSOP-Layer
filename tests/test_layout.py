@@ -208,10 +208,10 @@ class SynthesisTests(unittest.TestCase):
         self.assertAlmostEqual(result["power_balance"]["input_loss_mw"], 10)
         self.assertAlmostEqual(result["power_balance"]["output_total_mw"], 66)
         parts = Design.from_dict(result["design"]).view("parts")
-        proxies = [part for part in parts if part["status"] == "proxy"]
-        self.assertEqual(len(proxies), 6)
-        self.assertTrue(all(p["brand"] == "LBTEK" for p in parts if p["kind"] != "mount"))
-        self.assertTrue(all(not p["proxy_verified"] for p in proxies))
+        mounts = [part for part in parts if part["kind"] == "mount"]
+        self.assertEqual(len(mounts), 6)
+        self.assertTrue(all(p["brand"] == "LBTEK" and p["status"] == "candidate" for p in parts))
+        self.assertTrue(all(m["sku"] == "MT-AM1S5" and m["options"] == [m["sku"]] for m in mounts))
 
     def test_power_bound_and_contradiction(self):
         result = propose(fiber(input_efficiency=0.5))
