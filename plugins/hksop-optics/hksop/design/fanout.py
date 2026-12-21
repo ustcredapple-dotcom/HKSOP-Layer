@@ -5,8 +5,9 @@ from fractions import Fraction as Q
 from math import acos, degrees, dist
 
 from hksop.design.layout import _num, fanout_layout, layout
+from hksop.engine import board
 from hksop.language import core
-from hksop.library import aperture
+from hksop.library import aperture, directory
 from hksop.library.catalog import catalog, select
 
 
@@ -181,11 +182,11 @@ def _mounts(row, table, rank):
     )
 
 
-def _choose(kind, distance, incidence, beam, table, rank, filters, compact):
+def _choose(kind, distance, incidence, beam, table, rank, filters, compact, *, eligible=None):
     radius = beam.radius(distance)
     checks, mounts = {}, {}
     body_excluded = False
-    for sku in select(kind, beam.wave, **filters):
+    for sku in select(kind, beam.wave, **filters) if eligible is None else eligible:
         part = table[sku]
         limits = part.get("aoi_deg")
         if limits and not limits[0] <= incidence <= limits[1]:
@@ -424,3 +425,182 @@ def place(n, gates, steer, beam, launch_mw, rank, defaults, options, budget, *, 
         )
         return coarse, inventory, report
     return dict(state="unknown", issues=["layout budget exhausted"], evaluated=spent), {}, report
+
+
+# A first candidate in pitch units. These offsets belong to this family of kits,
+# never to the language or to a general board rule. Every trial is checked below.
+_COMB = {
+    "coupler": "fiber-coupling-mft-rear-r3",
+    "mirror": "uma1-r8-mt-am1s5-45",
+    "hwp": "waveplate-motorized-yxra40-r1",
+    "pbs": "mt-cube-pbs-1inch-m1-r1",
+    "dump": "compact-beam-dump-bd1-r2",
+}
+
+
+def standard(n, req, wave, launch_mw, beam, rank):
+    """Try a rigidly rotated comb. Each receiver has two local steering mirrors."""
+    if req.get("sizes") or req.get("output_positions_mm"):
+        return None
+    directions = [[1, 0], [0, 1], [-1, 0], [0, -1]]
+    direction = req.get("direction", "+x")
+    quarter = (
+        ("+x", "+y", "-x", "-y").index(direction)
+        if isinstance(direction, str)
+        else directions.index(list(direction))
+    )
+    w, h = req["board_mm"]
+    span, depth = (h, w) if quarter % 2 else (w, h)
+    pitch = Q(25, 2)
+    spacing = req["spacing_mm"]
+    if spacing % pitch or span < 700 or depth < pitch * (15 + 11 * (n - 2) + 1) + spacing:
+        return None
+    origin = [[0, 0], [w, 0], [w, h], [0, h]][quarter]
+    kits = {k: directory.lookup(name)["entries"]["kits"] for k, name in _COMB.items()}
+    nodes, links, stations, distance, inventory, checks = {}, [], {}, {"IN": Q(0)}, {}, {}
+    parts = catalog()
+
+    def add(name, kind, x, y, yaw):
+        u, v = directions[quarter]
+        anchor = [origin[0] + (u * x - v * y) * pitch, origin[1] + (v * x + u * y) * pitch]
+        pose = dict(record=_COMB[kind], anchor_mm=anchor, yaw_deg=(yaw + 90 * quarter) % 360)
+        stations[name] = pose
+        xy = board._position(pose, kits[kind]["layout"]["opticalCenterMm"])
+        nodes[name] = dict(id=name, kind=kind, center_mm=xy)
+        return name
+
+    def link(a, b):
+        length = dist(nodes[a]["center_mm"], nodes[b]["center_mm"])
+        distance[b] = distance[a] + Q(str(length))
+        radius = float(req.get("radius_mm", 2.5))
+        if beam:
+            radius = max(
+                radius, aperture.factor(beam.loss) * max(beam.radius(distance[p]) for p in (a, b))
+            )
+        links.append({"from": a, "to": b, "radius_mm": radius})
+
+    last = add("IN", "coupler", 6, 7, 180)
+    for i in range(1, n + 1):
+        final = i == n
+        y = 15 + 11 * (i - 1)
+        if final:
+            y += spacing / pitch - 10
+        if not final:
+            plate = add(f"H{i}", "hwp", 6, y - 4, 0)
+            link(last, plate)
+            last = plate
+        tap = add("TURN" if final else f"P{i}", "mirror" if final else "pbs", 6, y, 180)
+        link(last, tap)
+        last = tap
+        # Stagger both the dump and the final turn to clear the previous branch.
+        gx = 28 if final else 20
+        x = 42 if (n - i) % 2 == 0 else 34
+        fy = y - (8 if final else 7)
+        plate = add(f"G{i}H", "hwp", 13, y, 270)
+        gate = add(f"G{i}P", "pbs", gx, y, 90)
+        link(tap, plate)
+        link(plate, gate)
+        link(gate, add(f"D{i}", "dump", gx, y - 6, 270))
+        a = add(f"M{i}a", "mirror", x, y, 90)
+        b = add(f"M{i}b", "mirror", x, fy, 270)
+        link(gate, a)
+        link(a, b)
+        link(b, add(f"F{i}", "coupler", min(52, (span - 80) // pitch), fy, 270))
+    report = layout(
+        dict(
+            board_mm=[w, h],
+            nodes=list(nodes.values()),
+            edges=links,
+            placement=dict(stations=stations),
+            gap_mm=req.get("gap_mm", 3),
+            margin_mm=req.get("margin_mm", 5),
+            distances=[{"from": f"F{n - 1}", "to": f"F{n}", "distance_mm": spacing}],
+            budget=1,
+        ),
+        prepare=board.prepare,
+    )
+    if report["state"] != "pass":
+        return report, None, None
+    outputs = [
+        dict(id=f"F{i}", center_mm=nodes[f"F{i}"]["center_mm"], direction=directions[quarter])
+        for i in range(1, n + 1)
+    ]
+    report.update(
+        outputs=outputs,
+        steering=True,
+        independent=True,
+        staggered_steering=True,
+        spacing_mm=spacing,
+        review=[
+            "Verify fiber optics, sleeves, clear apertures, dump coatings, travel, locking and STEP clearance."
+        ],
+    )
+    # A slot match narrows the optical shortlist. The registered head needs
+    # a lens and a fiber, not a substitute one-piece collimator.
+    for name, node in nodes.items():
+        kind = node["kind"]
+        filters = {
+            "pbs": dict(edge_mm=kits["pbs"]["opticalSlots"][0]["cubeEdgeMm"]),
+            "mirror": dict(
+                diameter_mm=kits["mirror"]["opticalSlots"][0]["diameterMm"],
+                thickness_mm=kits["mirror"]["opticalSlots"][0]["thicknessMm"],
+            ),
+            "hwp": dict(sleeve="SM05"),
+            "coupler": {},
+            "dump": dict(operation="CW", min_max_power_w=launch_mw / 1000),
+        }[kind]
+        eligible = select(kind, wave, **filters)
+        if kind == "dump":
+            eligible = [k for k in eligible if k == "LBT1"]
+        if kind == "coupler":
+            eligible = []
+        angle = 45 if kind == "mirror" else 0
+        if beam:
+            choice = _choose(
+                kind, distance[name], angle, beam, parts, rank, filters, False, eligible=eligible
+            )
+            evidence = choice[0]
+            clear = kits[kind]["layout"].get("opticalClearApertureMm")
+            if clear:
+                stop = aperture.check(beam.radius(distance[name]), clear, angle, max_loss=beam.loss)
+                evidence["kit_clear_mm"] = float(clear)
+                if stop["state"] == "fail":
+                    evidence.update(state="fail", reason="kit clear aperture too small")
+            checks[name] = evidence
+            entry = _component(name, kind, choice, parts, filters)
+        else:
+            eligible.sort(key=lambda k: (rank.get(k, len(rank)), len(set(parts[k]["band_nm"])), k))
+            sku = eligible[0] if eligible else None
+            entry = dict(
+                instance=name,
+                kind=kind,
+                brand="LBTEK" if sku else None,
+                sku=sku,
+                options=eligible,
+                filters=filters,
+                status="candidate" if sku else "unresolved",
+                source=parts[sku]["source"] if sku else None,
+            )
+        entry["record"] = _COMB[kind]
+        inventory[name] = entry
+        if kind == "mirror":
+            inventory[name + "Mount"] = provisional_mount(name, entry["sku"], parts, {})
+    screening = None
+    if beam:
+        failed = [k for k, s in checks.items() if s["state"] == "fail"]
+        pending = [k for k, s in checks.items() if s["state"] == "unknown"]
+        screening = dict(
+            state="fail" if failed else "unknown" if pending else "pass",
+            model=beam.model,
+            stations=checks,
+            failed=failed,
+            unverified=pending,
+            passes=1,
+            layout_stable=True,
+            factor=aperture.factor(beam.loss),
+            manufacturing_released=False,
+            scope="Catalog optic only. Verify the complete installed aperture.",
+        )
+        if failed:
+            report.update(state="fail", issues=["insufficient aperture at " + ", ".join(failed)])
+    return report, inventory, screening

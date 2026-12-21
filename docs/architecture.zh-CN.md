@@ -15,6 +15,24 @@
 
 依赖方向为 `Library → Language`、`Creator → Library + Language`、`Layer → Library + Language`。Creator 与 Layer 通过模块文件交接，Layer 调用已封装的模块，内部旋钮需要追查时沿原始图展开。
 
+## 从库中选件，再解安装位置
+
+默认执行[标准排板规范](../plugins/hksop-optics/hksop/standards/engineering/assembly.md)。Language 保持原来的变量、映射和约束。Library 给出每种套件的安装数据。Creator 交付新模块时一并给出安装基准、孔位、光学端口和包络。Layer 按具体板面决定哪些姿态可用，并回算实际传播长度。
+
+安装后在 Layer 仓库根目录运行以下例子。
+
+```sh
+hksop-library show motor-1-45-flip-3dp-r1
+hksop layout docs/examples/standard-mirror.json --bundle mirror-board
+hksop verify mirror-board
+hksop propose docs/examples/standard-fiber.json --bundle fiber-board
+hksop verify fiber-board
+```
+
+- [一面镜](examples/standard-mirror.json)的输入沿 +Y，输出沿 +X。只给柱轴 (100, 100) 和朝向。程序从套件登记算出光心、四个安装孔和旋转后的包络。沿 +X 入射会打到背面，即使孔位不变也淘汰该摆法。
+- [三路分纤](examples/standard-fiber.json)只给物理输入、输出目标和板面要求。900 × 600 mm 的例子自动尝试标准分光、弃光、双镜、耦合头组合，共 24 个工位、96 个安装孔。`placement` 通过只说明名义二维安装成立。MFT 的镜片、尾纤、实物净径、控制行程及锁后稳定性仍需证据。
+- `propose` 当前自动生成被动光纤分配。常规套件阵列容纳不下或需求超出这组阵型，可能只给 `placement = unknown` 的包络图。小板例子保留作功率计算。其他实验由设计者或 AI 选择拓扑，用同一份 HKSOP 图执行 `trace`、`solve` 等计算，再交 `layout` 核实工位。`verify` 核对文件与重新计算的一致性。
+
 ## 一个贯穿四库的例子
 
 先安装本仓库与 Creator。以下命令从 Layer 仓库根目录运行，使用 Python 3.12、Git 和一个新的虚拟环境。Creator 的 STEP 功能需要 Open CASCADE。后续重跑时请用新的输出目录。
@@ -22,7 +40,7 @@
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install . "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@acd2e8d641bf240bce78f035697f051131ce1f78"
+python -m pip install . "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@f8a52a6a45b7e4a8beeeb3d88a02ec790b53d4f6"
 hksop-creator demo Pair625
 hksop-creator demo Pair750 --height 75
 hksop-library read Pair625 | hksop trace

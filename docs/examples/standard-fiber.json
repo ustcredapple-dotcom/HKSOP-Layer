@@ -1,0 +1,18 @@
+{
+  "document": {
+    "format": "HKSOP/0.7",
+    "mode": "intent",
+    "id": "fiberDistribution",
+    "root": "F",
+    "units": {"power": "mW", "lambda": "nm"},
+    "vectors": {"I": {"v": {"lambda": 399, "power": 100}}, "A": {}, "B": {}, "C": {}},
+    "maps": {"F": {"op": "unknown", "in": ["I"], "out": ["A", "B", "C"]}},
+    "constraints": [
+      {"use": "target", "lhs": "A.power", "cmp": ">=", "rhs": 20},
+      {"use": "target", "lhs": "B.power", "cmp": ">=", "rhs": 20},
+      {"use": "target", "lhs": "C.power", "cmp": ">=", "rhs": 20}
+    ],
+    "meta": {"input": "fiber", "outputs": "fiber"}
+  },
+  "requirements": {"independent_power": true, "direction": "+x", "spacing_mm": 100, "board_mm": [900, 600]}
+}

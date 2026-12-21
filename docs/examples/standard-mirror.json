@@ -1,0 +1,19 @@
+{
+  "board_mm": [250, 200],
+  "nodes": [
+    {"id": "I", "kind": "port", "center_mm": [100, 0]},
+    {"id": "M", "kind": "mirror"},
+    {"id": "O", "kind": "port", "center_mm": [250, 100]}
+  ],
+  "edges": [
+    {"from": "I", "to": "M", "angle_deg": 90, "radius_mm": 2},
+    {"from": "M", "to": "O", "angle_deg": 0, "radius_mm": 2}
+  ],
+  "placement": {
+    "board": {"origin_mm": [12.5, 12.5], "pitch_mm": 12.5},
+    "height_mm": 62.5,
+    "stations": {
+      "M": {"record": "motor-1-45-flip-3dp-r1", "anchor_mm": [100, 100], "yaw_deg": 0}
+    }
+  }
+}

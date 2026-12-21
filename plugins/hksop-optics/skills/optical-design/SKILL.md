@@ -19,6 +19,10 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 2. Write an HKSOP/0.7 intent with one unresolved map. Keep the user's constraints on the parent. Call `validate` for syntax. See [vectors, mappings and constraints](https://github.com/ustcredapple-dotcom/HKSOP-Language/blob/main/docs/format.md).
 3. Use `query` to find operations. Use `recommend` for eligible ranked optical SKUs. Compare `select` for unranked catalog data. Apply `check_part` before binding. Pass the ordered, deduplicated SKU choices to `propose` as `sku_order` so replay is independent of the current profile. Use LBTEK optics and mounts by default. Include a Kungshu proxy in `sku_order` only when explicitly requested, and retain its unverified status and reference link. Use `bind` to share one physical control across visits to a lens or mirror. See [optical models](references/optics.md).
 
+## Use HKsop assemblies for board work
+
+Read [the placement standard](../../hksop/standards/engineering/assembly.md) or `hksop://standards/engineering/assembly` before generating candidates. Use packaged HKsop stations by default. Resolve the physical kit ID, its mounting offsets, axis height, optical datum, rotation and envelope. Match the LBTEK optic to its actual slot. Apply [layout](references/layout.md) with `placement.stations`. Inspect missing records, occupied holes, beam paths and angular travel. If the automatic family cannot fit, keep the nominal picture clearly marked and try a different registered placement. Never infer mounting from a sampling step or a part SKU.
+
 ## Independent receiver alignment
 
 Read [the alignment standard](../../hksop/standards/engineering/coupling.md) or `hksop://standards/engineering/coupling`. For each receiving fiber, compare the relative beam and head coordinates `dx, dh, da, db`. Specify an alignment setting with nonzero light. Treat head placement and each reflective or large transmissive exit as fixed installation errors, with explicit common and exit-specific factors. Include both PBS T and PBS R. Thin plates require a budget too.

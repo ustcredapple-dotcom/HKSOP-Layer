@@ -23,6 +23,11 @@ jobs:
         run: |
           hksop propose --example fiber --bundle optical-review
           hksop verify optical-review
+          hksop layout "$GITHUB_WORKSPACE/docs/examples/standard-mirror.json" --bundle mirror-board
+          hksop verify mirror-board
+          hksop propose "$GITHUB_WORKSPACE/docs/examples/standard-fiber.json" --bundle fiber-board
+          hksop verify fiber-board
+          python -c 'import json; r = json.load(open("fiber-board/result.json")); assert r["placement"] == "pass" and r["state"] == "unknown" and r["design"]["views"]["layout"]["payload"]["placement"]["holes"] == 96'
           hksop realize --example relay --through logic --bundle optical-graph
   cad:
     runs-on: ubuntu-latest
@@ -38,7 +43,7 @@ jobs:
           python -B -m unittest discover -s tests -v
       - name: Replay Creator, Library and Language through Layer
         run: |
-          python -m pip install "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@acd2e8d641bf240bce78f035697f051131ce1f78"
+          python -m pip install "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@f8a52a6a45b7e4a8beeeb3d88a02ec790b53d4f6"
           hksop-creator demo Pair625
           hksop-creator demo Pair750 --height 75
           hksop-creator verify Pair625

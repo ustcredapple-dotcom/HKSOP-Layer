@@ -12,7 +12,7 @@ from hksop.design.layout import layout
 from hksop.design.search import search
 from hksop.design.synthesis import propose
 from hksop.drawing import logic
-from hksop.engine import coupling, joint, sizing
+from hksop.engine import board, coupling, joint, sizing
 from hksop.engine.analysis import diagnose, solve_checked
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
@@ -475,10 +475,10 @@ TOOLS = {
         _edit("rollback"),
     ),
     "layout": Tool(
-        "Place and check a 2D arrangement including beam corridors.",
+        "Place and check beam corridors. Supply placement.stations with HKsop kit IDs for real mounting checks.",
         "board_mm nodes edges",
-        "gap_mm margin_mm step_mm budget distances",
-        layout,
+        "gap_mm margin_mm step_mm budget distances placement",
+        lambda request: layout(request, prepare=board.prepare),
     ),
     "module_layout": Tool(
         "Match a matrix or single unknown intent, solve one physical control tuple and place a supplied module.",

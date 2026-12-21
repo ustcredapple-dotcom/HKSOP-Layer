@@ -56,10 +56,15 @@ def _bom(parts):
     core.check(isinstance(parts, list), "expected a list of parts")
     stream = StringIO(newline="")
     writer = csv.writer(stream, quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    writer.writerow(_COLUMNS)
+    columns = (
+        _COLUMNS + ("record",)
+        if any(isinstance(r, dict) and "record" in r for r in parts)
+        else _COLUMNS
+    )
+    writer.writerow(columns)
     for row in parts:
         core.check(isinstance(row, dict), "expected a component record")
-        writer.writerow(_cell(row.get(key)) for key in _COLUMNS)
+        writer.writerow(_cell(row.get(key)) for key in columns)
     return stream.getvalue().encode("utf-8-sig")
 
 
@@ -97,6 +102,8 @@ def render(action: str, request: dict, result: dict) -> dict[str, bytes]:
             files["bom.csv"] = _bom(views["parts"]["payload"])
         except (KeyError, IndexError, TypeError, AttributeError, ArithmeticError) as exc:
             raise ValueError("invalid proposal views") from exc
+    if action == "layout" and result.get("parts"):
+        files["board.svg"] = svg(result).encode("utf-8")
     if action == "module_layout" and result.get("layout"):
         files["board.svg"] = svg(plain(core.loads(core.dumps(result["layout"])))).encode("utf-8")
     files["manifest.json"] = _manifest(action, files)
@@ -162,8 +169,13 @@ def verify(folder, run) -> dict:
     fresh = run(action, request)
     expected = render(action, request, fresh)
     files["manifest.json"] = raw
-    if set(files) == _EARLY_PROPOSAL and "logic.svg" in expected:
-        del expected["logic.svg"]
+    legacy = {
+        ("layout", frozenset(_BASE)): "board.svg",
+        ("propose", frozenset(_EARLY_PROPOSAL)): "logic.svg",
+    }
+    extra = legacy.get((action, frozenset(files)))
+    if extra in expected and not (action == "layout" and "placement" in request):
+        del expected[extra]
         expected["manifest.json"] = _manifest(
             action, {k: v for k, v in expected.items() if k != "manifest.json"}
         )

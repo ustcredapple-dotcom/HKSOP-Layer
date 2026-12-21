@@ -241,10 +241,11 @@ def _tree(
             fraction = targets[i - 1] / weights[i - 1] if weights[i - 1] else 0
             # Reflected taps arrive as S. The last, transmitted port arrives as P.
             axis_fraction = fraction if i < len(branches) else 1 - fraction
-            plate = gate + "H" if profile else gate
+            split = (gate + "H", gate + "P") in network.paths
+            plate = gate + "H" if split else gate
             rotated = network.plate(gate + "H", network.air(last, plate, beam), axis_fraction)
-            last = gate + "P" if profile else gate
-            if profile:
+            last = gate + "P" if split else gate
+            if split:
                 rotated = network.air(plate, last, rotated)
             beam, rejected = network.pbs(gate + "P", rotated)
             network.dump(dump, network.air(last, dump, rejected), power * launch_eta)
@@ -408,12 +409,6 @@ def _sku_rank(order):
 def _intent(spec):
     core.keys(spec, "document requirements", "sku_order")
     sku_rank = _sku_rank(spec.get("sku_order", []))
-    core.keys(
-        spec["requirements"],
-        "board_mm spacing_mm independent_power",
-        "direction steering input_efficiency coupling_efficiency sizes budget "
-        "output_positions_mm gap_mm margin_mm radius_mm aperture",
-    )
     try:
         original = Design(spec["document"], spec["requirements"])
     except (KeyError, AttributeError, IndexError, TypeError, OverflowError) as exc:
@@ -430,9 +425,13 @@ def _intent(spec):
         or root.get("params")
         or "hardware" in root
     ):
-        raise core.Unknown("expected a single unbound mapping with one input and 2–32 outputs")
+        raise core.Unknown(
+            "expected a single unbound mapping with one input and 2–32 outputs. For other intents, bind the physical maps, then use trace/solve and layout"
+        )
     if any(doc.get("meta", {}).get(side, "fiber") != "fiber" for side in ("input", "outputs")):
-        raise core.Unknown("this synthesis rule models fiber input and fiber outputs")
+        raise core.Unknown(
+            "this synthesis rule models fiber input and fiber outputs. For other intents, bind the physical maps, then use trace/solve and layout"
+        )
     for field in FIELDS + ["qRe", "qIm"]:
         if doc.get("units", {}).get(field, UNITS[field]) != UNITS[field]:
             raise ValueError(f"expected non-periodic {field} in {UNITS[field]}")
@@ -440,7 +439,15 @@ def _intent(spec):
     if not {"lambda", "power"} <= src.keys() <= {"lambda", "power", "qRe", "qIm"} or any(
         type(x) not in (int, Q) for x in src.values()
     ):
-        raise core.Unknown("provide numeric input lambda, power and optional launch q")
+        raise core.Unknown(
+            "Fiber fan-out needs only numeric lambda, power and optional launch q. For other intents, bind the physical maps, then use trace/solve and layout"
+        )
+    core.keys(
+        spec["requirements"],
+        "board_mm spacing_mm independent_power",
+        "direction steering input_efficiency coupling_efficiency sizes budget "
+        "output_positions_mm gap_mm margin_mm radius_mm aperture",
+    )
     wave = _positive(src["lambda"], "lambda")
     power = _positive(src["power"], "power")
     return doc, req, root, wave, power, sku_rank, fanout.launch(req, src, wave)
@@ -486,6 +493,7 @@ def _report(solution, trials, evaluated, launch_eta, eta, lower):
     return dict(
         state="unknown",
         nominal="pass",
+        placement=geometry["placement"]["state"],
         aperture=screening,
         scope=scope,
         rank=report["rank"],
@@ -600,9 +608,31 @@ def propose(spec):
                 row.update(state="unknown", issues=["layout budget exhausted"])
                 break
             inventory = None
-            if profile is None:
+            mounted = (
+                fanout.standard(n, req, wave, power * launch_eta, profile, sku_rank)
+                if gates and steer
+                else None
+            )
+            if mounted and mounted[0]["state"] != "pass":
+                row["kit_issues"] = mounted[0]["issues"]
+                row["evaluated"] = mounted[0]["evaluated"]
+                evaluated += row["evaluated"]
+                if evaluated >= budget:
+                    row.update(state="unknown", issues=row["kit_issues"])
+                    continue
+                mounted = None
+            if mounted:
+                geometry, inventory, evidence = mounted
+                if evidence:
+                    screening = evidence
+            elif profile is None:
                 geometry = fanout_layout(
-                    n, steering=steer, independent=gates, budget=budget - evaluated, **options
+                    n,
+                    steering=steer,
+                    independent=gates,
+                    budget=budget - evaluated,
+                    planning_pitch=12.5,
+                    **options,
                 )
             else:
                 geometry, inventory, screening = fanout.place(
@@ -638,11 +668,16 @@ def propose(spec):
                     if geometry["state"] == "pass"
                     else screening
                 )
-            row["evaluated"] = geometry["evaluated"]
-            evaluated += row["evaluated"]
+            row["evaluated"] += geometry["evaluated"]
+            evaluated += geometry["evaluated"]
             if geometry["state"] != "pass":
                 row.update(state=geometry["state"], issues=geometry["issues"])
                 continue
+            if not mounted:
+                geometry["placement"] = dict(
+                    state="unknown",
+                    reason="Envelope study only. Bind HKsop kits and check actual holes with layout.",
+                )
             candidate, bom = _tree(
                 wave,
                 power,

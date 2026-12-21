@@ -22,6 +22,8 @@ Give an agent the input beam, target outputs and constraints. It proposes optica
 
 ## Layer orchestrates layout and enforces engineering standards
 
+Start with a [registered mirror](docs/examples/standard-mirror.json) or a [three-output fiber design](docs/examples/standard-fiber.json). See [the runnable examples](docs/architecture.zh-CN.md) and [HKsop board rules](plugins/hksop-optics/hksop/standards/engineering/assembly.md). A layout needs real kit bindings to establish mounting. Nominal power, assigned holes and alignment range have separate checks.
+
 [Four-project walkthrough in Chinese](docs/architecture.zh-CN.md) · [Named matrix input](docs/examples/pair-design.json) · [Alignment standard](plugins/hksop-optics/hksop/standards/engineering/coupling.md)
 
 [Language](https://github.com/ustcredapple-dotcom/HKSOP-Language) defines the math. [Library](https://github.com/ustcredapple-dotcom/HKSOP-Library) owns component facts. [Creator](https://github.com/ustcredapple-dotcom/HKSOP-Creator) delivers a complete STEP and a mapping. Layer selects and connects modules, checks engineering constraints, revises layouts and draws a board. [Planner](https://github.com/ustcredapple-dotcom/HKSOP-Planner) supplies optional upstream spatial boundaries.

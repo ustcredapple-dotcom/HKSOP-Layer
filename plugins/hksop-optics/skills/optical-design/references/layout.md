@@ -2,7 +2,39 @@
 
 Use `layout` for specified parts and connections. Use `propose` to generate a passive fiber distribution from output power requirements. Send one JSON object to the chosen tool. Give lengths in mm and angles in degrees. The origin is the lower left. Positive angles run counterclockwise from +x.
 
-## Place parts with `layout`
+## Place HKsop kits with `layout`
+
+Start with the [installation rules](../../../hksop/standards/engineering/assembly.md). A board station references one complete kit. This example uses the published mounting geometry. No guessed enclosure dimensions are needed.
+
+```json
+{
+  "board_mm": [250, 200],
+  "nodes": [
+    {"id": "I", "kind": "port", "center_mm": [100, 0]},
+    {"id": "M", "kind": "mirror"},
+    {"id": "O", "kind": "port", "center_mm": [250, 100]}
+  ],
+  "edges": [
+    {"from": "I", "to": "M", "angle_deg": 90, "radius_mm": 2},
+    {"from": "M", "to": "O", "angle_deg": 0, "radius_mm": 2}
+  ],
+  "placement": {
+    "board": {"origin_mm": [12.5, 12.5], "pitch_mm": 12.5},
+    "height_mm": 62.5,
+    "stations": {
+      "M": {"record": "motor-1-45-flip-3dp-r1", "anchor_mm": [100, 100], "yaw_deg": 0}
+    }
+  }
+}
+```
+
+Use `hksop-library show ID` to inspect each station. Check `entries.kits.layout`, optical slots and height. In `placement`, supply stations, the actual board grid and any `occupied_holes_mm`. Defaults are the dimensions in this example for pitch, first hole and height. A board with another hole phase needs its own `origin_mm`. The regular grid stops at the opposite edge margin. Exclude unavailable holes. Review nonuniform boards separately.
+
+`center_mm` is the optical datum. An explicit `anchor_mm` determines it. If both are supplied they must agree. Alternatively, supply `positions_mm` or let the solver place a station from a connected edge. The first hole determines a necessary offset for the search. Every rotated hole and the full box are then checked. An optional `size_mm` adds a centered reservation. `kind: "port"` denotes a physical boundary plane without a body. A missing item requires a real reservation, remains `unknown` and must not be disguised as a port. Read `placement.stations` and `placement.missing` in the output. The SVG in a layout bundle is included in replay.
+
+## Study declared envelopes without mounting data
+
+The following syntax remains available for geometry studies. A pure envelope result provides no mounting evidence.
 
 This request fixes the launch and receiver. The solver must locate the turning mirror. The beam leaves the source at (30, 30), turns at (100, 30) and reaches the receiver port at (100, 70).
 
@@ -37,6 +69,8 @@ This request fixes the launch and receiver. The solver must locate the turning m
 Read `parts`, `routes`, `evaluated` and `issues`. A `pass` verifies the declared planar geometry only. A `fail` excludes all specified finite alternatives. Exhausted sampling or search budget returns `unknown`. Correct invalid fields or contradictory port definitions before retrying.
 
 ## Synthesize a fiber network with `propose`
+
+A first family tries registered kits for independent gates and local steering on a regular 12.5 mm grid. It supports four cardinal directions, a free launch and free receiver positions. The final two heads are constrained by `spacing_mm`. For three heads, try `board_mm: [900, 600]` and `spacing_mm: 100`. Read `placement` separately from power, alignment and aperture. A kit match still requires the correct optics and adapters. Custom sizes or fixed receiver positions use the general envelope planner. On a small board a nominal candidate may have `placement: "unknown"`. Bind kits with `layout` and recheck optical propagation after any move.
 
 ```json
 {

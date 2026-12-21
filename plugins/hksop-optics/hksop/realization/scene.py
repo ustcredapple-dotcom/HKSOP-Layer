@@ -3,6 +3,7 @@
 import math
 from collections import defaultdict
 
+from hksop.engine.board import _EPS, _mount, _position, number, require, turn, vector
 from hksop.language import core
 from hksop.library import kits, records
 
@@ -18,23 +19,6 @@ _KINDS = {
     "isolator": {"isolator"},
     "sampler": {"beamsplitter"},
 }
-_EPS = 1e-5
-
-
-def require(condition, message):
-    if not condition:
-        raise core.Unknown(message)
-
-
-def number(x):
-    v = float(core.number(x))
-    core.check(math.isfinite(v) and abs(v) <= 1e6, "Invalid engineering coordinate")
-    return v
-
-
-def vector(x, n):
-    core.check(isinstance(x, list) and len(x) == n, f"Expected {n} coordinates")
-    return [number(i) for i in x]
 
 
 def board_spec(data):
@@ -55,39 +39,9 @@ def board_spec(data):
     return dict(size_mm=[w, h, t], pitch_mm=p, origin_mm=[x, y], hole_diameter_mm=d)
 
 
-def turn(x, y, deg):
-    a = math.radians(deg)
-    return [x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)]
-
-
 def transform(x, y, yaw):
     c, s = turn(1, 0, yaw)
     return [[c, -s, 0, x], [s, c, 0, y], [0, 0, 1, 0], [0, 0, 0, 1]]
-
-
-def _position(row, xy):
-    a, b = turn(number(xy["xMm"]), number(xy["yMm"]), row["yaw_deg"])
-    x, y = row["anchor_mm"]
-    return [x + a, y + b]
-
-
-def _mount(row, board, occupied):
-    data = row["interface"]
-    holes = data.get("mountingHoleOffsetsMm")
-    require(holes, "Missing mounting offsets for " + row["id"])
-    row["holes_mm"] = []
-    pitch = board["pitch_mm"]
-    for offset in holes:
-        point = _position(row, offset)
-        index = tuple(round((v - o) / pitch) for v, o in zip(point, board["origin_mm"]))
-        for v, i, origin, span in zip(point, index, board["origin_mm"], board["size_mm"]):
-            core.check(
-                origin - _EPS <= v <= span - origin + _EPS and abs(v - origin - i * pitch) < _EPS,
-                f"{row['id']} misses a board hole at {point}",
-            )
-        core.check(index not in occupied, f"Shared mounting hole at {point}")
-        occupied.add(index)
-        row["holes_mm"].append(point)
 
 
 def _kit(key, spec, index, blocked):

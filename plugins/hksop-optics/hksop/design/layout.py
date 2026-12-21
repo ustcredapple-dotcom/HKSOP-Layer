@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from html import escape
 from itertools import product
-from math import atan2, cos, degrees, dist, floor, isfinite, log10, radians, sin
+from math import atan2, ceil, cos, degrees, dist, floor, isfinite, log10, radians, sin
 from numbers import Real
 
 from hksop.language import core
@@ -107,15 +107,20 @@ def _at(center, offset):
     return [x + y for x, y in zip(center, offset)]
 
 
-def _nodes(rows):
+def _nodes(rows, bound=False):
     table, fixed, choices = {}, {}, {}
     angles = "in_angle_deg out_angle_deg turn_deg"
     for row in _items(rows, "nodes", empty=False):
-        _fields(row, "id kind size_mm", "center_mm positions_mm ports " + angles)
+        _fields(row, "id kind", "size_mm center_mm positions_mm ports " + angles)
         key = _name(row["id"])
         if "." in key or key in table:
             raise ValueError("node IDs must be unique and contain no dot")
-        size = _pair(row["size_mm"], True)
+        if "size_mm" in row:
+            size = _pair(row["size_mm"], True)
+        elif bound or row["kind"] == "port":
+            size = [0, 0]
+        else:
+            raise ValueError("missing size_mm for " + key)
         node = dict(kind=_name(row["kind"]), size_mm=size, ports={})
         for field in angles.split():
             if field in row:
@@ -128,7 +133,7 @@ def _nodes(rows):
                 raise ValueError("port names must not contain dots")
             _fields(port, "", "offset_mm angle_deg")
             offset = _pair(port.get("offset_mm", [0, 0]))
-            if any(abs(x) > d / 2 + EPS for x, d in zip(offset, size)):
+            if any(size) and any(abs(x) > d / 2 + EPS for x, d in zip(offset, size)):
                 raise ValueError(f"port outside envelope: {key}.{pin}")
             angle = _num(port["angle_deg"]) % 360 if "angle_deg" in port else None
             node["ports"][pin] = offset, angle
@@ -206,11 +211,23 @@ def _distance(rule, table):
     )
 
 
-def _audit(board, gap, margin, table, placed, edges, distances):
+def _audit(board, gap, margin, table, placed, edges, distances, stations):
     """Return the first concrete counterexample. Run on partial and complete layouts."""
     parts = []
     for pid, center in placed.items():
         size = table[pid]["size_mm"]
+        if table[pid]["kind"] == "port":
+            if any(v < -EPS or v > d + EPS for v, d in zip(center, board)):
+                return f"port outside board: {pid}", [], []
+            continue
+        if pid in stations:
+            # Keep any extra clearance explicitly reserved around the optical datum.
+            bounds = [
+                (min(lo, x - w / 2), max(hi, x + w / 2))
+                for (lo, hi), x, w in zip(stations[pid]["bounds_mm"], center, size)
+            ]
+            center = [(lo + hi) / 2 for lo, hi in bounds]
+            size = [hi - lo for lo, hi in bounds]
         if any(
             x < margin + w / 2 - EPS or x > span - margin - w / 2 + EPS
             for x, w, span in zip(center, size, board)
@@ -250,7 +267,9 @@ def _audit(board, gap, margin, table, placed, edges, distances):
         if edge["angles"] and not any(_err(angle, k) <= EPS for k in edge["angles"]):
             return f"route angle: {rid}", [], []
         radius = edge["radius"]
-        if any(min(x, w - x) < radius - EPS for point in (a, b) for x, w in zip(point, board)):
+        # A beam entering normally at the rim has only transverse width.
+        reach = [radius * abs(b[i] - a[i]) / length for i in (1, 0)]
+        if any(min(x, w - x) < r - EPS for point in (a, b) for x, w, r in zip(point, board, reach)):
             return f"beam outside board: {rid}", [], []
         for part in parts:
             if part["id"] not in (u, v) and _hits(a, b, part, radius):
@@ -273,6 +292,14 @@ def _audit(board, gap, margin, table, placed, edges, distances):
         if turn is not None:
             if any(_err(b - a, turn) > EPS for a in incoming[pid] for b in outgoing[pid]):
                 return "turn angle: " + pid, [], []
+    # Output coordinates remain physical datums, independent of box asymmetry.
+    for key, point in placed.items():
+        if table[key]["kind"] == "port":
+            parts.append(dict(id=key, kind="port", center_mm=point, size_mm=table[key]["size_mm"]))
+    for row in parts:
+        if row["id"] in stations:
+            row["envelope_center_mm"] = row["center_mm"]
+        row["center_mm"] = placed[row["id"]]
     return None, parts, routes
 
 
@@ -280,7 +307,7 @@ class _Limit(Exception):
     """The next partial assignment would exceed the search budget."""
 
 
-def _positions(edge, placed, board, step, budget):
+def _positions(edge, placed, board, step, budget, grids):
     """Generate both forward and reverse placements lazily from an anchored port."""
     u, v = edge["u"], edge["v"]
     source, target, sign = edge["a"], edge["b"], 1
@@ -306,6 +333,23 @@ def _positions(edge, placed, board, step, budget):
             yield far
 
     def points():
+        if v in grids and not edge["lengths"] and far > low:
+            phase, pitch = grids[v]
+            for angle in angles:
+                t = radians(angle)
+                dx, dy = sign * cos(t), sign * sin(t)
+                # Enumerate intersections with the nearest family of grid lines.
+                k = int(abs(dy) > abs(dx))
+                axis = (dx, dy)[k]
+                stride = pitch / abs(axis)
+                base = (phase[k] + target[k] - start[k]) / axis
+                length = base + ceil((max(low, EPS) - base - EPS / 2) / stride) * stride
+                for i in range(budget + 1):
+                    d = length + i * stride
+                    if d > far + EPS:
+                        break
+                    yield [start[0] - target[0] + dx * d, start[1] - target[1] + dy * d]
+            return
         for length in lengths():
             for angle in angles:
                 t = radians(angle)
@@ -318,9 +362,13 @@ def _positions(edge, placed, board, step, budget):
     return v, points(), sampled
 
 
-def layout(spec):
+def layout(spec, *, prepare=None):
     """Find one admissible placement or return fail/unknown with counterexamples."""
-    _fields(spec, "board_mm nodes edges", "gap_mm margin_mm step_mm budget distances")
+    _fields(
+        spec,
+        "board_mm nodes edges",
+        "gap_mm margin_mm step_mm budget distances" + (" placement" if prepare else ""),
+    )
     board = _pair(spec["board_mm"], True)
     if not isfinite(dist((0, 0), board)):
         raise ValueError("board diagonal exceeds numeric range")
@@ -328,7 +376,13 @@ def layout(spec):
     margin = _num(spec.get("margin_mm", 0), 0)
     step = _num(spec.get("step_mm", 12.5), EPS)
     budget = _budget(spec.get("budget", 4096))
-    table, placed, domains = _nodes(spec["nodes"])
+    table, placed, domains = _nodes(spec["nodes"], "placement" in spec)
+    check, grids = None, {}
+    if "placement" in spec:
+        check, centers, grids = prepare(spec["placement"], table, board)
+        for k, center in centers.items():
+            if k not in domains:
+                placed.setdefault(k, center)
     edges = [_edge(e, table, i) for i, e in enumerate(_items(spec["edges"], "edges"))]
     if len({edge["id"] for edge in edges}) != len(edges):
         raise ValueError("duplicate route IDs")
@@ -352,13 +406,32 @@ def layout(spec):
         if tried >= budget:
             raise _Limit
         tried += 1
-        error, parts, routes = _audit(board, gap, margin, table, placed, edges, distances)
+        try:
+            binding = check(placed) if check else None
+            error, parts, routes = _audit(
+                board,
+                gap,
+                margin,
+                table,
+                placed,
+                edges,
+                distances,
+                binding["stations"] if binding else {},
+            )
+            if not error and len(placed) == len(table):
+                result = _result(board, "pass", [], tried, parts, routes)
+                if check:
+                    report = check(placed, routes)
+                    result.update(state=report["state"], placement=report, scope=report["scope"])
+                    if report["missing"]:
+                        result["issues"] = ["Unverified stations: " + ", ".join(report["missing"])]
+                return result
+        except ValueError as exc:
+            error = str(exc)
         if error:
             if len(issues) < 8 and error not in issues:
                 issues.append(error)
             return None
-        if len(placed) == len(table):
-            return _result(board, "pass", [], tried, parts, routes)
 
         finite = [k for k in domains if k not in placed]
         if finite:
@@ -367,7 +440,7 @@ def layout(spec):
         else:
             links = (e for e in edges if (e["u"] in placed) != (e["v"] in placed))
             edge = max(links, key=lambda e: int(bool(e["lengths"])) + int(bool(e["angles"])))
-            key, points, approximate = _positions(edge, placed, board, step, budget)
+            key, points, approximate = _positions(edge, placed, board, step, budget, grids)
             sampled |= approximate
         for point in points:
             placed[key] = point
@@ -470,6 +543,7 @@ def fanout_layout(
     gap_mm=3,
     margin_mm=5,
     radius_mm=1,
+    planning_pitch=None,
 ):
     """Search serial taps with optional local power gates and steering pairs.
 
@@ -484,6 +558,13 @@ def fanout_layout(
     budget = _budget(budget)
     gap, margin, radius = _num(gap_mm, 0), _num(margin_mm, 0), _num(radius_mm, 0)
     width, height = frame.width, frame.height
+
+    # This rounds proposed separations up, never a requested port or measured datum.
+    # Only a separate kit binding can establish hole alignment.
+    def up(value):
+        if planning_pitch is None or requested:
+            return value
+        return ceil(value / planning_pitch) * planning_pitch
 
     def size(key, kind):
         return sizes.get(key, sizes.get(kind, _DEFAULT[kind]))
@@ -527,7 +608,8 @@ def fanout_layout(
             default=0,
         ),
     )
-    outx = width - margin - max(half_width(f"F{i}", "coupler") for i in range(1, n + 1))
+    x0 = up(x0)
+    outx = -up(-width + margin + max(half_width(f"F{i}", "coupler") for i in range(1, n + 1)))
     required = (
         first + sum(pitches) + (spacing if n > 1 else 0) + margin + half_height("TURN", "mirror")
     )
@@ -550,13 +632,18 @@ def fanout_layout(
         def link(u, v):
             edges.append({"from": u, "to": v, "radius_mm": radius})
 
-        add("IN", "source", x0, margin + half_height("IN", "source"))
+        add("IN", "source", x0, up(margin + half_height("IN", "source")))
         last = "IN"
         for i, (y, (fx, fy)) in enumerate(zip(rows, ports, strict=True), 1):
             src, kind = emitter(i)
             if i < n:
                 plate = f"H{i}"
-                add(plate, "hwp", x0, y - half_height(src, kind) - gap - half_height(plate, "hwp"))
+                add(
+                    plate,
+                    "hwp",
+                    x0,
+                    y - up(half_height(src, kind) + gap + half_height(plate, "hwp")),
+                )
                 link(last, plate)
                 last = plate
             add(src, kind, x0, y)
@@ -565,13 +652,13 @@ def fanout_layout(
             x = x0 + max(half_width(src, kind), half_width("IN", "source"))
             if independent:
                 gate, dump = f"G{i}", f"D{i}"
-                gx = x + gap + half_width(gate, "gate")
+                gx = up(x + gap + half_width(gate, "gate"))
                 add(gate, "gate", gx, y)
                 add(
                     dump,
                     "dump",
                     gx,
-                    y + sign * (half_height(gate, "gate") + gap + half_height(dump, "dump")),
+                    y + sign * up(half_height(gate, "gate") + gap + half_height(dump, "dump")),
                 )
                 link(branch, gate)
                 link(gate, dump)
@@ -579,9 +666,9 @@ def fanout_layout(
             if offset:
                 a, b = f"M{i}a", f"M{i}b"
                 span = max(half_width(a, "mirror"), half_width(b, "mirror"))
-                mx = x + gap + span
+                mx = up(x + gap + span)
                 if stagger and i % 2 == 0:
-                    mx += gap + 2 * span
+                    mx += up(gap + 2 * span)
                 if fx <= mx:
                     return _result(board, "fail", [f"no forward run for {a} / {b}"])
                 add(a, "mirror", mx, y)
@@ -612,7 +699,7 @@ def fanout_layout(
             half_height(f"M{i}a", "mirror") + half_height(f"M{i}b", "mirror")
             for i in range(1, n + 1)
         )
-        offsets.extend([-dy, dy, -dy - 10, dy + 10])
+        offsets.extend([-up(dy), up(dy), -up(dy + 10), up(dy + 10)])
     steps = [pitches]
     if not requested and pitches:
         uniform = max(pitches)
@@ -633,9 +720,9 @@ def fanout_layout(
             ports = requested
             rows = [y - delta for x, y in ports]
         else:
-            rows = [max(first, margin + half_height("F1", "coupler") - delta)]
+            rows = [up(max(first, margin + half_height("F1", "coupler") - delta))]
             for step in sequence:
-                rows.append(rows[-1] + step)
+                rows.append(rows[-1] + up(step))
             if n > 1:
                 rows.append(rows[-1] + spacing)
             ports = [[outx, y + delta] for y in rows]
@@ -733,6 +820,26 @@ def svg(result):
 
     parts = _items(drawing.get("parts", []), "parts")
     dumps = {p["id"] for p in parts if p["kind"] == "dump"}
+    placement = drawing.get("placement", {})
+    installed = placement.get("stations", {})
+    if installed:
+        grid = placement["board"]
+        pitch = _num(grid["pitch_mm"], EPS)
+        ox, oy = _pair(grid["origin_mm"])
+        out.append(
+            f'<defs><pattern id="grid" patternUnits="userSpaceOnUse" x="{ox - pitch / 2:g}" y="{height - oy - pitch / 2:g}" width="{pitch:g}" height="{pitch:g}"><circle cx="{pitch / 2:g}" cy="{pitch / 2:g}" r="{min(1, pitch / 8):g}" fill="#cad6df"/></pattern></defs>'
+        )
+        r = min(1, pitch / 8, ox / 2, oy / 2)
+        xmax = ox + floor((width - 2 * ox + EPS) / pitch) * pitch
+        ymax = oy + floor((height - 2 * oy + EPS) / pitch) * pitch
+        out.append(
+            f'<rect x="{ox - r:g}" y="{height - ymax - r:g}" width="{xmax - ox + 2 * r:g}" height="{ymax - oy + 2 * r:g}" fill="url(#grid)"/>'
+        )
+        for point in placement.get("occupied_holes_mm", []):
+            x, y = _pair(point)
+            out.append(
+                f'<path d="M{x - 2:g} {height - y - 2:g} l4 4 m-4 0 l4 -4" stroke="#ae4224" stroke-width="1"/>'
+            )
     for route in _items(drawing.get("routes", []), "routes"):
         (x0, y0), (x1, y1) = map(_pair, route["points_mm"])
         x, y = x0 / 2 + x1 / 2, height - y0 / 2 - y1 / 2
@@ -750,20 +857,47 @@ def svg(result):
             ]
         )
     for part in parts:
-        x, y = _pair(part["center_mm"])
-        w, h = _pair(part["size_mm"], True)
+        x, y = _pair(part.get("envelope_center_mm", part["center_mm"]))
         name, kind = escape(_name(part["id"])), _name(part["kind"])
-        fill = colors.get(kind, "#e5edf4")
+        if kind == "port":
+            out.append(
+                f'<circle cx="{x:g}" cy="{height - y:g}" r="{font / 3:g}" fill="#ae5a22"/><text x="{x:g}" y="{height - y - font * 0.7:g}" text-anchor="middle">{name}</text>'
+            )
+            continue
+        w, h = _pair(part["size_mm"], True)
+        fill = (
+            "#ffded4" if part["id"] in placement.get("missing", {}) else colors.get(kind, "#e5edf4")
+        )
         label = min(font, h * 0.55, w / (0.8 * len(part["id"])))
+        label_y = height - y + 0.34 * label
+        if part["id"] in installed:
+            label = min(label, h / 3)
+            label_y = (
+                height - y - h / 2 - 0.2 * label
+                if y + h / 2 + label * 1.5 < height
+                else height - y + 0.32 * label
+            )
         out.extend(
             [
                 f"<g><title>{name} · {escape(kind)} · ({x:g}, {y:g}) mm · {w:g} × {h:g} mm</title>",
                 f'<rect x="{x - w / 2:g}" y="{height - y - h / 2:g}" width="{w:g}" height="{h:g}" '
                 f'rx="{label / 3:g}" fill="{fill}" stroke="#244764" stroke-width="{font / 10:g}"/>',
-                f'<text x="{x:g}" y="{height - y + 0.34 * label:g}" font-size="{label:g}" '
+                f'<text x="{x:g}" y="{label_y:g}" font-size="{label:g}" '
                 f'text-anchor="middle" font-weight="650">{name}</text></g>',
             ]
         )
+        if station := installed.get(part["id"]):
+            out.append(f"<g><title>{escape(_name(station['record']))}</title>")
+            for hole in station["holes_mm"]:
+                u, v = _pair(hole)
+                out.append(
+                    f'<circle cx="{u:g}" cy="{height - v:g}" r="2" fill="white" stroke="#447187" stroke-width=".6"/>'
+                )
+            u, v = _pair(station["anchor_mm"])
+            a, b = _pair(station["center_mm"])
+            out.append(
+                f'<path d="M{u:g} {height - v:g} L{a:g} {height - b:g}" stroke="#964927" stroke-width=".8"/><circle cx="{a:g}" cy="{height - b:g}" r="1.1" fill="#964927"/></g>'
+            )
     if "module" in drawing:
         package = drawing["module"]
         out.append(
@@ -789,10 +923,16 @@ def svg(result):
             )
     if drawing.get("issues"):
         note = escape(_name(drawing["issues"][0]))
-        out.append(f'<text x="{width / 2:g}" y="{height / 2:g}" text-anchor="middle">{note}</text>')
+        out.append(
+            f'<text x="{width / 2:g}" y="{-0.55 * font:g}" fill="#9a3215" text-anchor="middle">{note}</text>'
+        )
+    message = "Envelope study only · mounting unverified"
+    if installed:
+        message = f"2D mounting {escape(_name(placement['state']))} · pitch {pitch:g} mm · {placement['holes']} assigned holes"
+    if "module" in drawing:
+        message = "Module datums · nominal envelopes"
     out.append(
-        f'<text x="0" y="{height + 3.4 * font:g}">XY · lower left origin · nominal envelopes · '
-        "review only</text>"
+        f'<text y="{height + 3.4 * font:g}">XY · lower left origin · {message} · review only</text>'
     )
     if coupling:
         status = escape(_name(coupling["state"]))
