@@ -10,7 +10,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
-[安装](#安装) · [运行一次设计](#运行一次设计) · [工具目录](#工具目录) · [器件库与规范](#器件库与规范) · [软件架构](#软件架构) · [验证范围](#验证范围)
+[安装](#安装) · [数学语言](plugins/hksop-optics/hksop/language/README.zh-CN.md) · [运行一次设计](#运行一次设计) · [工具目录](#工具目录) · [器件库与规范](#器件库与规范) · [软件架构](#软件架构) · [验证范围](#验证范围)
 
 </div>
 

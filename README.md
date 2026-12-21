@@ -10,7 +10,7 @@ English · [简体中文](README.zh-CN.md)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)](pyproject.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-166963)](plugins/hksop-optics/mcp.json)
 
-[Install](#install) · [Run a design](#run-a-design) · [Tool map](#tool-map) · [Library and standards](#library-and-standards) · [Architecture](#architecture) · [Verification](#verification)
+[Install](#install) · [Language](plugins/hksop-optics/hksop/language/README.md) · [Run a design](#run-a-design) · [Tool map](#tool-map) · [Library and standards](#library-and-standards) · [Architecture](#architecture) · [Verification](#verification)
 
 </div>
 

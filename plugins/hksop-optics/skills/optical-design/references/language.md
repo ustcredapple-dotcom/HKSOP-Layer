@@ -1,5 +1,7 @@
 # HKSOP/0.7 graph reference
 
+For the mathematics of composition, robust design and recursive verification, see [HKsop Language](../../../hksop/language/README.md) · [中文教程](../../../hksop/language/README.zh-CN.md) · [光学映射词典](../../../hksop/language/maps.zh-CN.md). This reference describes the executable JSON format.
+
 Supply a UTF-8 JSON `document`. Choose `mode` from `intent`, `candidate`, `record`. Set `root` to one map ID. Vector, map and factor IDs share a case-sensitive namespace matching `[A-Za-z_][A-Za-z0-9_]*`.
 
 ## Runnable example
