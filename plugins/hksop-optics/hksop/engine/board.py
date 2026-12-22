@@ -199,7 +199,7 @@ def prepare(spec, table, dimensions):
 
     stations = spec["stations"]
     core.check(isinstance(stations, dict) and stations.keys() <= table.keys(), "Unknown station")
-    rows, missing = {}, {}
+    rows, missing, unverified = {}, {}, {}
     for key, part in table.items():
         if part["kind"] == "port":
             core.check(key not in stations, f"Reference plane {key} cannot occupy a station")
@@ -208,7 +208,10 @@ def prepare(spec, table, dimensions):
             missing[key] = "No HKsop kit binding"
             continue
         station = stations[key]
-        core.keys(station, "record", "anchor_mm yaw_deg")
+        core.keys(station, "record", "anchor_mm yaw_deg motorized")
+        if "motorized" in station:
+            flag = station["motorized"]
+            core.check(type(flag) is int and flag in (0, 1), f"Expected motorized=0 or 1 at {key}")
         ref = core.label(station["record"])
         yaw = number(station.get("yaw_deg", 0))
         anchor = vector(station["anchor_mm"], 2) if "anchor_mm" in station else None
@@ -226,6 +229,8 @@ def prepare(spec, table, dimensions):
         ):
             missing[key] = f"No permitted 2D kit with complete installation data for {ref}"
             continue
+        if "motorized" in station and kit.get("actuation") not in ("motorized", "manual", "fixed"):
+            unverified[key] = f"No registered actuation for {ref}"
         if part["kind"] == "dual":
             core.check(
                 sum(slot.get("type") == "waveplate" for slot in kit.get("opticalSlots", [])) >= 2,
@@ -251,6 +256,8 @@ def prepare(spec, table, dimensions):
 
     for key, reason in missing.items():
         require(any(table[key]["size_mm"]), f"{reason} at {key}. Provide size_mm to reserve space.")
+    # An unverified drive still has usable geometry and must reserve all its holes.
+    missing.update(unverified)
 
     def check(placed, routes=None):
         used, evidence = occupied.copy(), {}
@@ -258,6 +265,11 @@ def prepare(spec, table, dimensions):
             if key not in placed:
                 continue
             row = template.copy()
+            if "motorized" in stations[key] and key not in unverified:
+                core.check(
+                    stations[key]["motorized"] == int(row["actuation"] == "motorized"),
+                    f"Actuation mismatch at {key} ({row['record']})",
+                )
             data = row["interface"]
             kind = table[key]["kind"]
             core.check(

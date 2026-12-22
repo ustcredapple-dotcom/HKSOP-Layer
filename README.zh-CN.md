@@ -20,7 +20,7 @@
 
 > **为什么需要三个调节自由度？** 把 100 mW 无损地分成三路，确定其中两路的功率后，第三路也随之确定。为了让任意一路调功时保持另外两路不变，示例在各支路加入可调衰减，并把弃光纳入功率账。此时工作点的功率雅可比矩阵达到秩 3。
 
-**实验只扫分光比时，可以少用很多器件。** 先固定装调轴，再用同一组设定重放各个 shot。三路功率一起变，有时只需一个电动轴。[从物理目标推导调节方式](plugins/hksop-optics/hksop/standards/engineering/operation.md) · [四个实验点与保偏验算](docs/operating-points.zh-CN.md) · [20 篇冷原子博士论文对照](docs/cold-atom-optics.zh-CN.md)
+**目标不变，也可能需要电动复准。** 先算漂移后能否找回原光轴，再锁住本轮修正，重放每个 shot。三路功率一起变，有时只需一个分光轴在运行中动作。[双镜复准与锁定反例](docs/operating-points.zh-CN.md#目标不变时怎样找回光轴) · [从物理目标推导调节方式](plugins/hksop-optics/hksop/standards/engineering/operation.md) · [四个实验点与保偏验算](docs/operating-points.zh-CN.md) · [20 篇冷原子博士论文对照](docs/cold-atom-optics.zh-CN.md)
 
 **设计止于约定位置的光场。** 实验端提出光学指标，Layer 从验收面反推可用输入。锁住装调轴，按时序复验联合输出，落板后逐次复核同一件实物。样品对光的响应由实验端判断。参见[固定折转镜](docs/examples/standard-mirror.json)和[实际入射角与选型](plugins/hksop-optics/hksop/standards/engineering/aperture.md)。
 

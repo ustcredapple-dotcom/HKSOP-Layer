@@ -476,13 +476,13 @@ TOOLS = {
         _edit("rollback"),
     ),
     "layout": Tool(
-        "Check corridors and registered kit poses. Review actuation and planar mirror incidence_deg on incoming routes. Check optics separately.",
+        "Check corridors and registered kit poses. Enforce optional placement.stations.<id>.motorized (1 or 0) against actuation. Review mirror incidence_deg and optical limits separately.",
         "board_mm nodes edges",
         "gap_mm margin_mm step_mm budget distances placement",
         lambda request: layout(request, prepare=board.prepare),
     ),
     "module_layout": Tool(
-        "Match a matrix or single unknown intent and place a module. Prefer non-motorized candidates unless placement.motorized is specified.",
+        "Match a matrix or single unknown intent and place a module. Set placement.motorized=1 for required motorized recovery or scans. Otherwise unspecified requests try non-motorized modules first.",
         "document modules placement",
         "",
         modules.select,

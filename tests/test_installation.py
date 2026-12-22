@@ -30,6 +30,33 @@ MIRROR = "motor-1-45-flip-3dp-r1"
 
 
 class Installation(unittest.TestCase):
+    def test_mount_actuation_is_a_constraint_even_without_a_scan(self):
+        spec = example("mirror")
+        m = spec["placement"]["stations"]["M"]
+        for record, required in [("adjustable-1-45", 0), (MIRROR, 1)]:
+            m.update(record=record, motorized=required)
+            self.assertEqual(run("layout", spec)["state"], "pass")
+            m["motorized"] = 1 - required
+            r = run("layout", spec)
+            self.assertEqual(r["state"], "fail")
+            self.assertIn("Actuation mismatch at M", str(r["issues"]))
+        for flag in (True, 2, None, "1"):
+            m["motorized"] = flag
+            with self.assertRaisesRegex(ValueError, "motorized"):
+                run("layout", spec)
+
+    def test_drive_without_evidence_reserves_holes_but_never_passes(self):
+        spec = one("pbs-fixed", "pbs", anchor_mm=[150, 100])
+        original = run("layout", spec)
+        self.assertEqual(original["state"], "pass")
+        for flag in (0, 1):
+            spec["placement"]["stations"]["A"]["motorized"] = flag
+            result = run("layout", spec)
+            self.assertEqual(result["state"], "unknown")
+            self.assertIn("actuation", result["placement"]["missing"]["A"])
+            self.assertEqual(result["placement"]["holes"], original["placement"]["holes"])
+            self.assertGreater(result["placement"]["holes"], 0)
+
     def test_registered_turn_and_back_face(self):
         spec = example("mirror")
         r = run("layout", spec)

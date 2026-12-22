@@ -59,7 +59,7 @@ hksop verify paired
 | 放到板上 | 模块中心 (150, 100) mm，两个端口 (100, 100) 与 (200, 100) mm。四个孔是 {125, 175} × {87.5, 112.5} mm |
 | 核对范围 | 该次检查限于已提供的模块、给定方向、安装格点、矩形避让和名义光学目标。出图与实物验收分开 |
 
-也可以提供 HKSOP/0.7 的单个 `unknown` 映射和端口目标。这种输入只要求目标可达。显式提供矩阵时，要求整张仿射映射相符。多模块和整机可用 `group` 递归封装；在 `module_layout` 中每个候选包作为一个完整器件参与筛选，显式给定 `placement.motorized` 时按该值筛选。省略时先试无电机候选，再试电动候选，各组内保持提交顺序，取首个通过当前检查的模块。若有在线动作，先按[实验要求](../plugins/hksop-optics/hksop/standards/engineering/operation.md)确定是否需要电机。模块标记只说明配置，不能证明某个轴可达或及时到位。现阶段没有用这条入口自动枚举任意整机拓扑。
+也可以提供 HKSOP/0.7 的单个 `unknown` 映射和端口目标。这种输入只要求目标可达。显式提供矩阵时，要求整张仿射映射相符。多模块和整机可用 `group` 递归封装；在 `module_layout` 中每个候选包作为一个完整器件参与筛选，显式给定 `placement.motorized` 时按该值筛选。省略时先试无电机候选，再试电动候选，各组内保持提交顺序，取首个通过当前检查的模块。先按[实验要求](../plugins/hksop-optics/hksop/standards/engineering/operation.md)检查两轮之间的漂移复准和逐次动作。具体工位在 `layout` 中用 `placement.stations.M.motorized` 约束，值为 1 或 0。模块标记只说明配置，不能证明某个轴可达或及时到位。现阶段没有用这条入口自动枚举任意整机拓扑。
 
 CLI 的 `--module` 只读本地目录并校验两份文件的绑定。MCP 和 Python API 的 `modules` 接受已读入的数据，不接收任意文件路径。回放包保存映射与 STEP 摘要，不复制 CAD。要复核外部 CAD，应再对原件运行 `hksop-creator verify`。实际光学面、全行程、光阑与装调须另验。
 

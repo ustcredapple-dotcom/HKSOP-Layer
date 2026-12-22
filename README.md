@@ -22,7 +22,7 @@ Give an agent the input beam, target outputs and constraints. It proposes optica
 
 ## Layer orchestrates layout and enforces engineering standards
 
-**Scanning power ratios can require fewer actuators.** Hold one alignment across all requested shots. All three powers can change with one moving axis. See [operating requirements](plugins/hksop-optics/hksop/standards/engineering/operation.md), [the four-shot PM example](docs/operating-points.zh-CN.md) and [20 cold-atom dissertations](docs/cold-atom-optics.zh-CN.md) (in Chinese).
+**A fixed optical target can require motorized realignment.** Test recovery from measured drift between runs, then hold the correction across shots. Only one ratio axis may need to move during a three-output scan. Try the [two-mirror recovery example](docs/examples/realignment.py). See [operating requirements](plugins/hksop-optics/hksop/standards/engineering/operation.md), [the four-shot PM example](docs/operating-points.zh-CN.md) and [20 cold-atom dissertations](docs/cold-atom-optics.zh-CN.md) (in Chinese).
 
 **The design ends at the delivered optical field.** Work back from optical targets at the specified ports or region. Freeze alignment, replay the sequence on time and check each installed optic at every visit. Leave sample response to the experiment. See [incidence and aperture checks](plugins/hksop-optics/hksop/standards/engineering/aperture.md).
 
@@ -208,7 +208,7 @@ Replace `./candidate` with your library directory or set `HKSOP_LIBRARY` to the 
 | Add parts and validate assets and dependencies | [Library contract and runnable fixture](plugins/hksop-optics/hksop/standards/intake.md) |
 | Interview users and handle corrections | [Preference lifecycle](plugins/hksop-optics/hksop/standards/preferences.md) |
 | Size each optical entrance and replan | [Projected aperture and installed hardware](plugins/hksop-optics/hksop/standards/engineering/aperture.md) |
-| Derive setup and run requirements | [Reachability, locking and programmed changes](plugins/hksop-optics/hksop/standards/engineering/operation.md) |
+| Derive setup and run requirements | [Drift recovery, locking and programmed changes](plugins/hksop-optics/hksop/standards/engineering/operation.md) |
 | Assign steering controls and budget PBS errors | [Joint fiber alignment](plugins/hksop-optics/hksop/standards/engineering/coupling.md) |
 | Reconstruct assemblies and check travel | [Assembly and illustrated guides](plugins/hksop-optics/hksop/standards/engineering/assembly.md) |
 | Specify dimensions, tolerances, threads and markings | [Engineering drawings](plugins/hksop-optics/hksop/standards/engineering/drawing.md) |

@@ -25,7 +25,20 @@ def layout(result):
 
 
 class OperatingPoints(unittest.TestCase):
-    def test_only_changing_mechanical_axes_are_motorized(self):
+    def test_unchanged_target_can_require_remote_recovery(self):
+        check = runpy.run_path(str(EXAMPLES / "realignment.py"))["check"]
+        self.assertEqual(check((), angle=False, drift=0.5)["state"], "pass")
+        self.assertEqual(check((), angle=False)["state"], "fail")
+        for m in ("M1", "M2"):
+            self.assertEqual(check((m,), angle=False)["state"], "pass")
+            self.assertEqual(check((m,))["state"], "fail")
+        both = ("M1", "M2")
+        r = check(both)
+        self.assertEqual(r["state"], "pass")
+        self.assertEqual([6 * r["policy"][m]["dx"] for m in both], [-20, 20])
+        self.assertEqual(check(both, measured=False)["state"], "fail")
+
+    def test_ratio_schedule_moves_only_changing_split_axes(self):
         for target, expected in [
             ((2, 2, 2), set()),
             ((2, 1, 1), {"H1"}),
