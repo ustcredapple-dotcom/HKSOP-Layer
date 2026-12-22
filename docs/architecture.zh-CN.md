@@ -34,6 +34,10 @@ hksop verify fiber-board
 - [三路分纤](examples/standard-fiber.json)只给物理输入、输出目标和板面要求。900 × 600 mm 的例子自动尝试标准分光、弃光、双镜、耦合头组合，共 24 个工位、96 个安装孔。`placement` 通过只说明名义二维安装成立。MFT 的镜片、尾纤、实物净径、控制行程及锁后稳定性仍需证据。
 - `propose` 当前自动生成被动光纤分配。常规套件阵列容纳不下或需求超出这组阵型，可能只给 `placement = unknown` 的包络图。小板例子保留作功率计算。其他实验由设计者或 AI 选择拓扑，用同一份 HKSOP 图执行 `trace`、`solve` 等计算，再交 `layout` 核实工位。`verify` 核对文件与重新计算的一致性。
 
+## 把余下的偏移交回 Creator
+
+对已摆好的镜架或透射座，用 `layout` 的 `adjustments` 提出需求。Library 给出名义接口、读数与映射，Creator 写出两个文件，再交给 Layer 的同一工位。见[可调工位实例](adjustable-modules.zh-CN.md)。以下安装命令同时适用于这条流程。
+
 ## 一个贯穿四库的例子
 
 先安装本仓库与 Creator。以下命令从 Layer 仓库根目录运行，使用 Python 3.12、Git 和一个新的虚拟环境。Creator 的 STEP 功能需要 Open CASCADE。后续重跑时请用新的输出目录。
@@ -41,7 +45,7 @@ hksop verify fiber-board
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install . "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@f8a52a6a45b7e4a8beeeb3d88a02ec790b53d4f6"
+python -m pip install '.[cad]' "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@7506a0dc367687a54294736e248bfe274d2cb9f6"
 hksop-creator demo Pair625
 hksop-creator demo Pair750 --height 75
 hksop-library read Pair625 | hksop trace

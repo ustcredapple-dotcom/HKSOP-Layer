@@ -31,6 +31,7 @@ PEERS = {
     "design.fanout": {"design.layout"},
     "drawing.preview": {"drawing.plan"},
     "realization.geometry": {"realization.scene"},
+    "realization.mounts": {"realization.geometry", "realization.scene"},
     "realization.pipeline": {
         "realization.geometry",
         "realization.scene",

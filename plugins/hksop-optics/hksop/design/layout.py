@@ -887,7 +887,19 @@ def svg(result):
             ]
         )
         if station := installed.get(part["id"]):
-            out.append(f"<g><title>{escape(_name(station['record']))}</title>")
+            title = escape(_name(station["record"]))
+            if mount := station.get("mount"):
+                status = "PENDING" if mount["state"] == "pending" else "NOMINAL"
+                label_size = min(font, w / 6.5, h / 12)
+                color = "#944017" if status == "PENDING" else "#115549"
+                out.append(
+                    f'<text x="{x:g}" y="{height - y - h * 0.15:g}" text-anchor="middle" font-size="{label_size:g}" fill="{color}">{status}</text>'
+                )
+                title += " · " + status
+                if settings := mount.get("controls"):
+                    for axis, unit in (("x", "mm"), ("y", "mm"), ("yaw", "°"), ("pitch", "°")):
+                        title += f" · {axis} {_num(settings[axis]):+g}{unit}"
+            out.append(f"<g><title>{title}</title>")
             for hole in station["holes_mm"]:
                 u, v = _pair(hole)
                 out.append(

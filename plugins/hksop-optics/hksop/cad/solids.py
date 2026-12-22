@@ -30,7 +30,7 @@ from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
-from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cone, GeomAbs_Cylinder
+from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 from OCP.GProp import GProp_GProps
 from OCP.IFSelect import IFSelect_RetDone
@@ -290,6 +290,37 @@ def _readback(path):
     return result
 
 
+def assembly_parts(path, *, allow_groups=False):
+    """Read named solid occurrences. Reject duplicate labels and open shells."""
+    parts = _readback(path)
+    if not parts or any(
+        not _closed(s) or not members(s) or (not allow_groups and len(members(s)) != 1)
+        for s in parts.values()
+    ):
+        raise ValueError("Expected one closed solid per named part")
+    return parts
+
+
+def disk_faces(shape, radius):
+    """Centre and outward unit normal of each full circular end plane of a blank."""
+    cast = getattr(TopoDS, "Face", None) or TopoDS.Face_s
+    result = []
+    for item in _parts(shape, TopAbs_FACE):
+        face = cast(item)
+        surface = BRepAdaptor_Surface(face)
+        if surface.GetType() != GeomAbs_Plane:
+            continue
+        properties = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(face, properties)
+        if abs(properties.Mass() - math.pi * radius**2) > 1e-5:
+            continue
+        normal = surface.Plane().Axis().Direction().Coord()
+        if face.Orientation() == TopAbs_REVERSED:
+            normal = tuple(-u for u in normal)
+        result.append((list(properties.CentreOfMass().Coord()), list(normal)))
+    return result
+
+
 def members(shape):
     """Solid occurrences, without deduplication or spatial sorting."""
     return list(_parts(shape, TopAbs_SOLID))
@@ -303,8 +334,8 @@ def _bounds(shape):
     return _vector(b.CornerMin().Coord() + b.CornerMax().Coord(), 6)
 
 
-def mounting_holes(shape):
-    """Full cylindrical holes at z=0, including a connected entry chamfer.
+def mounting_holes(shape, *, base=0):
+    """Full cylindrical holes beginning at z=base, including a connected entry chamfer.
 
     Return the radius of the bore, not the larger chamfer radius. A slot or
     external boss with a circular arc must not count as a mounting hole.
@@ -322,7 +353,7 @@ def mounting_holes(shape):
             continue
         if abs(geom.Axis().Direction().Z()) < 1 - 1e-10:
             continue
-        lo, hi = _bounds(f)[2::3]
+        lo, hi = (u - base for u in _bounds(f)[2::3])
         if lo < -_LINEAR_MM or hi <= _LINEAR_MM:
             continue
         for edge in _parts(f, TopAbs_EDGE):
@@ -331,6 +362,7 @@ def mounting_holes(shape):
                 continue
             circle = curve.Circle()
             x, y, z = circle.Location().Coord()
+            z -= base
             if kind == GeomAbs_Cone:
                 if abs(lo) <= _LINEAR_MM and abs(z - hi) <= _LINEAR_MM:
                     chamfers.add(hash(edge))

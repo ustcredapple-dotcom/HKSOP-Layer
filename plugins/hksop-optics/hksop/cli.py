@@ -7,7 +7,7 @@ from pathlib import Path
 
 from hksop import __version__, services
 from hksop.delivery import issue, verify
-from hksop.realization import pipeline, session
+from hksop.realization import mounts, pipeline, session
 from hksop.storage import library
 from hksop.tools import EXAMPLES, TOOLS, decode, describe, encode, run
 
@@ -42,7 +42,18 @@ def main(argv=None) -> int:
         source = cmd.add_mutually_exclusive_group()
         source.add_argument("input", nargs="?", help="UTF-8 JSON file (stdin by default)")
         source.add_argument("--example", choices=tuple(EXAMPLES))
-        if name == "module_layout":
+        if name == "layout":
+            cmd.add_argument(
+                "--assembly",
+                type=Path,
+                help="Write a complete, checked custom-mount STEP assembly to a new directory",
+            )
+            cmd.add_argument(
+                "--auto-adjust",
+                action="store_true",
+                help="Detect differences from the nominal mounting datum",
+            )
+        if name in ("layout", "module_layout"):
             cmd.add_argument(
                 "--module",
                 type=Path,
@@ -98,15 +109,22 @@ def main(argv=None) -> int:
                     else sys.stdin.buffer.read()
                 )
                 request = decode(raw)
-            if args.action == "module_layout" and args.module:
+            if args.action in ("layout", "module_layout") and args.module:
                 if "modules" in request:
                     parser.error("Choose --module folders or inline modules")
                 request["modules"] = [library.read_module(folder) for folder in args.module]
+            if args.action == "layout" and args.auto_adjust:
+                request.setdefault("adjustments", {}).setdefault("*", {})
             result = run(args.action, request)
+            assembly = None
+            if args.action == "layout" and args.assembly:
+                assembly = mounts.build(request, result, args.module, args.assembly)
             if args.bundle:
                 result = issue(args.bundle, args.action, request, result)
+            if assembly is not None:
+                result["assembly"] = assembly
         sys.stdout.buffer.write((encode(result) + "\n").encode())
         return int(args.action == "realize" and result["state"] != "pass")
-    except (OSError, ValueError, RecursionError, TypeError, KeyError) as exc:
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
         print(encode({"state": "invalid", "reason": str(exc)}), file=sys.stderr)
         return 2

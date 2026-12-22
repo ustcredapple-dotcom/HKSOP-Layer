@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from importlib.resources import files
 
+from hksop.design import adjustments as mount_design
 from hksop.design import modules
 from hksop.design.align import align
 from hksop.design.document import Design
@@ -12,7 +13,7 @@ from hksop.design.layout import layout
 from hksop.design.search import search
 from hksop.design.synthesis import propose
 from hksop.drawing import logic
-from hksop.engine import board, coupling, joint, sizing
+from hksop.engine import coupling, joint, sizing
 from hksop.engine.analysis import diagnose, solve_checked
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
@@ -75,6 +76,13 @@ def array(kind, description):
 
 
 PARAMS = {
+    "adjustments": field(
+        "object",
+        'Station ID to axes, reserve, blocks, stock_only or live. Use {"*":{}} to check all stations. Read wishes and mounts. Try example adjustable.',
+    ),
+    "port_heights_mm": field(
+        "object", "Boundary port heights in the same board frame for spatial reflection."
+    ),
     "placement": field(
         "object", "Board, optical datums, envelope, grid and actuation requirements."
     ),
@@ -315,6 +323,7 @@ EXAMPLES = {
     "spot": "joint",
     "polarizer": "trace",
     "coupling": "align",
+    "adjustable": "layout",
 }
 
 
@@ -476,10 +485,10 @@ TOOLS = {
         _edit("rollback"),
     ),
     "layout": Tool(
-        "Check corridors and registered kit poses. Enforce optional placement.stations.<id>.motorized (1 or 0) against actuation. Review mirror incidence_deg and optical limits separately.",
+        "Check corridors and registered kit poses. Use adjustments to reserve stations and return wishes, then modules to rebind Creator results. Try example adjustable. Enforce optional placement.stations.<id>.motorized (1 or 0) against actuation. Review mirror incidence_deg and optical limits separately.",
         "board_mm nodes edges",
-        "gap_mm margin_mm step_mm budget distances placement",
-        lambda request: layout(request, prepare=board.prepare),
+        "gap_mm margin_mm step_mm budget distances placement adjustments port_heights_mm modules",
+        lambda request: mount_design.run(request, layout),
     ),
     "module_layout": Tool(
         "Match a matrix or single unknown intent and place a module. Set placement.motorized=1 for required motorized recovery or scans. Otherwise unspecified requests try non-motorized modules first.",

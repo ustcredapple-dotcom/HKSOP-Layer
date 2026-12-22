@@ -160,7 +160,7 @@ _PRIMITIVES = {
 }
 
 
-def prepare(spec, table, dimensions):
+def prepare(spec, table, dimensions, *, adjustable=None):
     """Bind the public kit data once. Recheck each candidate with fresh hole ownership."""
     core.keys(spec, "stations", "board height_mm occupied_holes_mm")
     supplied = spec.get("board", {})
@@ -212,6 +212,11 @@ def prepare(spec, table, dimensions):
         if "motorized" in station:
             flag = station["motorized"]
             core.check(type(flag) is int and flag in (0, 1), f"Expected motorized=0 or 1 at {key}")
+        if adjustable and key in adjustable:
+            rows[key] = adjustable[key]
+            if rows[key]["mount"]["state"] == "pending":
+                unverified[key] = "Reserved for Creator. No installed module yet"
+            continue
         ref = core.label(station["record"])
         yaw = number(station.get("yaw_deg", 0))
         anchor = vector(station["anchor_mm"], 2) if "anchor_mm" in station else None

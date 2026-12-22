@@ -16,6 +16,8 @@ English · [简体中文](README.zh-CN.md)
 
 Give an agent the input beam, target outputs and constraints. It proposes optical graphs. HKSOP computes their behavior, searches for shared settings, checks the layout and returns evidence the agent can use to revise the design.
 
+Try `hksop layout --example adjustable --bundle start` to reserve two unresolved stations. [Build and return adjustable modules](docs/adjustable-modules.zh-CN.md) shows how to compose translation, yaw and pitch in Creator, reinstall each module, and check the board STEP. The new parts are nominal manual presets.
+
 ![Ideal 399 nm fiber fan-out with three independent power controls](docs/optical-path.svg)
 
 > **Why three controls?** Splitting 100 mW among three lossless outputs leaves two independent power ratios. To vary any output while holding the others fixed, the example adds adjustable attenuation and accounts for the rejected light. The local power Jacobian reaches rank 3.

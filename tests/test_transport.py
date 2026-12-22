@@ -132,6 +132,18 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(selection["selected"], "BDM2-A")
         self.assertFalse(selection["manufacturing_released"])
 
+    async def test_adjustable_station_orders_over_stdio(self):
+        await self.initialize()
+        sample = await self.call("example", {"name": "adjustable"})
+        src = sample["result"]["request"]
+        reply = await self.call("layout", src)
+        pending = await self.call("read_result", {"id": reply["result_id"], "pointer": "/wishes"})
+        self.assertEqual(set(pending["value"]), {"M", "L"})
+        self.assertEqual(pending["value"]["M"]["kind"], "mirror")
+        await self.call("layout", dict(src, modules=["M"]), invalid=True)
+        await self.call("layout", dict(src, assembly="board"), invalid=True)
+        self.assertFalse((self.root / "board").exists())
+
     async def test_ordered_artifact_over_stdio(self):
         await self.initialize()
         example = await self.rpc("resources/read", {"uri": "hksop://realization/relay"})

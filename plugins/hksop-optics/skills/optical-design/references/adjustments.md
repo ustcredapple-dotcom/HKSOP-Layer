@@ -1,4 +1,13 @@
-# AI21 and L50 mechanical presets · 机械预调
+# Mechanical presets · 机械预调
+
+## Return adjustable stations
+
+1. Try standard Library kits and permitted poses first. For a residual X/Y offset, yaw or pitch, call `layout` with `adjustments: {"*":{}}`. See `example` with `{"name":"adjustable"}` or the [two-station input](../../../hksop/examples/adjustable.json). Preserve the physical datum, both neighboring rays, boundary port heights and beam envelopes. Name a station explicitly to retain an axis at zero or reserve travel. An unassigned station may need a registered kit or a custom zero normal.
+2. Distinguish `kept_standard` from `wishes`. Use `read_result` with pointers `/wishes` and `/mounts` when needed. Keep the project fingerprint and exact fractions. Require both a complete wish and a viable plan. Resolve layout conflicts and missing data before making a part. No new block can satisfy `stock_only` or `live`. A blocked preset stays withheld.
+3. Give the unchanged `result.json` or the individual wish to Creator. Locally use `hksop-creator compose start/result.json M --station M`, then `hksop-creator verify M` and `hksop-library read M`. The STEP and mapping form one package. Return the complete Library output in the original request's `modules` array. Include previously returned modules. Inspect the actual station binding, offset, controls, hole use and unresolved wishes after every return.
+4. MCP checks inline data. For actual solids, use `hksop layout original.json --module M --module L --assembly board --bundle final` locally with the same adjustment options. Inspect the emitted STEP verification, aperture and exit residuals. Require registered geometry for remaining stock stations. Never release hardware from a nominal fit. See [full instructions](https://github.com/ustcredapple-dotcom/HKSOP-Layer/blob/main/docs/adjustable-modules.zh-CN.md).
+
+## AI21 and L50 mechanical presets
 
 Use these records to plan a single unloaded rotation. The public [catalog](https://github.com/ustcredapple-dotcom/HKSOP-Library/blob/main/hksop_library/adjustments.json) contains geometry, mounting options, limits and asset digests. The attached library supplies the actual STEP, preview mesh, BOM and review evidence.
 

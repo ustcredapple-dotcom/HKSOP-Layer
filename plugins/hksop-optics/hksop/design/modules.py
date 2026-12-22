@@ -12,7 +12,7 @@ from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.engine.solver import lower
 from hksop.language import core, matrix
-from hksop.library import module
+from hksop.library import module, mounts
 
 
 class Incompatible(Exception):
@@ -115,6 +115,10 @@ def _xy(v):
 
 
 def _place(spec, doc):
+    _require(
+        not mounts.is_mount(doc["meta"]),
+        "Use layout with the original mount wish for spatial presets",
+    )
     geo = doc["meta"]["layout"]
     _require(geo["height_mm"] == spec["height_mm"], "Optical height mismatch")
     if "motorized" in spec:

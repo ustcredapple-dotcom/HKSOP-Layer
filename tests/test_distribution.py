@@ -49,6 +49,7 @@ class Distribution(unittest.TestCase):
             "spot": "joint",
             "polarizer": "trace",
             "coupling": "align",
+            "adjustable": "layout",
         }
         self.assertEqual({x.stem for x in (PLUGIN / "hksop/examples").glob("*")}, set(actions))
         for name, action in actions.items():
@@ -75,6 +76,10 @@ class Distribution(unittest.TestCase):
                 elif name == "coupling":
                     self.assertEqual(result["minimum_count"], 2)
                     self.assertEqual(result["replayed_corners"], 16)
+                elif name == "adjustable":
+                    self.assertEqual(result["state"], "unknown")
+                    self.assertEqual(set(result["wishes"]), {"M", "L"})
+                    self.assertEqual(result["placement"]["holes"], 8)
                 elif name == "steering":
                     self.assertEqual(result["state"], "pass")
                     self.assertEqual(list(result["tried"][-1]["witness"].values()), [4])

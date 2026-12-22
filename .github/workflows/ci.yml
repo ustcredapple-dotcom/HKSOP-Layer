@@ -48,7 +48,20 @@ jobs:
           python -B -m unittest discover -s tests -v
       - name: Replay Creator, Library and Language through Layer
         run: |
-          python -m pip install "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@f8a52a6a45b7e4a8beeeb3d88a02ec790b53d4f6"
+          python -m pip install "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@7506a0dc367687a54294736e248bfe274d2cb9f6"
+          python -B -m unittest discover -s tests -p test_returned_step.py -v
+          hksop layout --example adjustable --bundle before
+          hksop verify before
+          hksop-creator compose before/result.json M --station M
+          hksop-creator verify M
+          hksop-library read M | hksop trace
+          hksop layout --example adjustable --module M --bundle partial
+          hksop verify partial
+          hksop-creator compose partial/result.json L
+          hksop-creator verify L
+          hksop layout --example adjustable --module L --module M --assembly board --bundle returned
+          hksop verify returned
+          python -c 'import json; a,b,c = [json.load(open(k+"/result.json")) for k in ("before","partial","returned")]; assert [len(r["wishes"]) for r in (a,b,c)] == [2,1,0] and c["state"] == "pass" and json.load(open("board/verification.json"))["geometry"]["state"] == "pass"'
           hksop-creator demo Pair625
           hksop-creator demo Pair750 --height 75
           hksop-creator verify Pair625
