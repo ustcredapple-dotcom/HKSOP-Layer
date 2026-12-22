@@ -22,14 +22,14 @@
 安装后在 Layer 仓库根目录运行以下例子。
 
 ```sh
-hksop-library show motor-1-45-flip-3dp-r1
+hksop-library show adjustable-1-45
 hksop layout docs/examples/standard-mirror.json --bundle mirror-board
 hksop verify mirror-board
 hksop propose docs/examples/standard-fiber.json --bundle fiber-board
 hksop verify fiber-board
 ```
 
-- [一面镜](examples/standard-mirror.json)的输入沿 +Y，输出沿 +X。只给柱轴 (100, 100) 和朝向。程序从套件登记算出光心、四个安装孔和旋转后的包络。沿 +X 入射会打到背面，即使孔位不变也淘汰该摆法。
+- [一面镜](examples/standard-mirror.json)的输入沿 +Y，输出沿 +X。这个固定转向只需手动装调。给出柱轴 (100, 100) 和朝向。程序从套件登记算出光心、四个安装孔和旋转后的包络。沿 +X 入射会打到背面，即使孔位不变也淘汰该摆法。
 - [逐次扫描分光比](examples/ratio-scan.json)给出每次实验希望送到各端口的相对权重。[算例与检验](operating-points.zh-CN.md)分开装调可达性与运行时的动作，后者沿用同一组锁定值。这个输入只扩展 Layer 的板级需求，不改变 Language 的变量、映射或约束。
 - [三路分纤](examples/standard-fiber.json)只给物理输入、输出目标和板面要求。900 × 600 mm 的例子自动尝试标准分光、弃光、双镜、耦合头组合，共 24 个工位、96 个安装孔。`placement` 通过只说明名义二维安装成立。MFT 的镜片、尾纤、实物净径、控制行程及锁后稳定性仍需证据。
 - `propose` 当前自动生成被动光纤分配。常规套件阵列容纳不下或需求超出这组阵型，可能只给 `placement = unknown` 的包络图。小板例子保留作功率计算。其他实验由设计者或 AI 选择拓扑，用同一份 HKSOP 图执行 `trace`、`solve` 等计算，再交 `layout` 核实工位。`verify` 核对文件与重新计算的一致性。
@@ -59,7 +59,7 @@ hksop verify paired
 | 放到板上 | 模块中心 (150, 100) mm，两个端口 (100, 100) 与 (200, 100) mm。四个孔是 {125, 175} × {87.5, 112.5} mm |
 | 核对范围 | 该次检查限于已提供的模块、给定方向、安装格点、矩形避让和名义光学目标。出图与实物验收分开 |
 
-也可以提供 HKSOP/0.7 的单个 `unknown` 映射和端口目标。这种输入只要求目标可达。显式提供矩阵时，要求整张仿射映射相符。多模块和整机可用 `group` 递归封装；在 `module_layout` 中每个候选包作为一个完整器件参与筛选，按提交顺序选择第一个符合的模块。现阶段没有用这条入口自动枚举任意整机拓扑。
+也可以提供 HKSOP/0.7 的单个 `unknown` 映射和端口目标。这种输入只要求目标可达。显式提供矩阵时，要求整张仿射映射相符。多模块和整机可用 `group` 递归封装；在 `module_layout` 中每个候选包作为一个完整器件参与筛选，显式给定 `placement.motorized` 时按该值筛选。省略时先试无电机候选，再试电动候选，各组内保持提交顺序，取首个通过当前检查的模块。若有在线动作，先按[实验要求](../plugins/hksop-optics/hksop/standards/engineering/operation.md)确定是否需要电机。模块标记只说明配置，不能证明某个轴可达或及时到位。现阶段没有用这条入口自动枚举任意整机拓扑。
 
 CLI 的 `--module` 只读本地目录并校验两份文件的绑定。MCP 和 Python API 的 `modules` 接受已读入的数据，不接收任意文件路径。回放包保存映射与 STEP 摘要，不复制 CAD。要复核外部 CAD，应再对原件运行 `hksop-creator verify`。实际光学面、全行程、光阑与装调须另验。
 

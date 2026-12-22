@@ -210,10 +210,18 @@ def select(request):
         manufacturing_released=False,
         scope="finite supplied modules, named local ports, nominal affine targets, planar envelope",
     )
-    for candidate in candidates:
-        module.validate(candidate)
+    # A fixed alignment needs no programmed motion. Prefer passive packages
+    # within this nominal search. Keep caller order inside each class.
+    validated = map(module.validate, candidates)
+    if "motorized" not in placement:
+        validated = sorted(validated, key=lambda c: c["document"]["meta"]["layout"]["motorized"])
+    for candidate in validated:
         source = candidate["document"]
-        row = dict(id=source["id"], revision=source["meta"]["module"]["revision"])
+        row = dict(
+            id=source["id"],
+            revision=source["meta"]["module"]["revision"],
+            motorized=source["meta"]["layout"]["motorized"],
+        )
         trials.append(row)
         try:
             board = _place(placement, source)

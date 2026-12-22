@@ -22,6 +22,8 @@
 
 **实验只扫分光比时，可以少用很多器件。** 先固定装调轴，再用同一组设定重放各个 shot。三路功率一起变，有时只需一个电动轴。[从物理目标推导调节方式](plugins/hksop-optics/hksop/standards/engineering/operation.md) · [四个实验点与保偏验算](docs/operating-points.zh-CN.md) · [20 篇冷原子博士论文对照](docs/cold-atom-optics.zh-CN.md)
 
+**拿到一组解后，先检查它适用的范围。** 从验收面反推可用输入，区分单点、范围保证与分布占比。锁住装调轴，按时序复验联合输出。落板后逐次检查同一器件是否始终合用。参见[固定折转镜](docs/examples/standard-mirror.json)和[实际入射角与选型](plugins/hksop-optics/hksop/standards/engineering/aperture.md)。
+
 ## Layer 负责光路调度和工程规范
 
 [四库分工与完整复现](docs/architecture.zh-CN.md) · [输入矢量、矩阵和约束](docs/examples/pair-design.json) · [联合对准规范](plugins/hksop-optics/hksop/standards/engineering/coupling.md) · [递归设计与覆盖范围](docs/relations.zh-CN.md)

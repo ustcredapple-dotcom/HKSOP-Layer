@@ -36,9 +36,17 @@ class Installation(unittest.TestCase):
         self.assertEqual(r["state"], "pass")
         self.assertEqual([leg["length_mm"] for leg in r["routes"]], [100, 150])
         self.assertEqual(r["placement"]["holes"], 4)
-        self.assertEqual(
-            r["placement"]["stations"]["M"]["bounds_mm"], [[54.9, 130.1], [69.9, 145.1]]
-        )
+        station = r["placement"]["stations"]["M"]
+        self.assertEqual(station["actuation"], "manual")
+        self.assertEqual(station["bounds_mm"], [[60.6, 117.9], [82.1, 139.6]])
+        self.assertEqual(r["routes"][0]["incidence_deg"], 45)
+        self.assertNotIn("incidence_deg", r["routes"][1])
+        # An existing mount remains bound even when the default example changes.
+        spec["placement"]["stations"]["M"]["record"] = MIRROR
+        other = run("layout", spec)["placement"]["stations"]["M"]
+        self.assertEqual(other["actuation"], "motorized")
+        self.assertEqual(other["holes_mm"], station["holes_mm"])
+        self.assertEqual(other["bounds_mm"], [[54.9, 130.1], [69.9, 145.1]])
         spec["nodes"][0]["center_mm"] = [0, 100]
         spec["nodes"][2]["center_mm"] = [100, 200]
         for edge in spec["edges"]:
@@ -55,6 +63,42 @@ class Installation(unittest.TestCase):
         spec["nodes"][2]["center_mm"] = [0, 100]
         spec["edges"][1]["angle_deg"] = 180
         self.assertIn("splitter", str(run("layout", spec)["issues"]))
+
+    def test_same_mirror_each_arrival_needs_its_own_catalog_check(self):
+        spec = example("mirror")
+        spec["nodes"] += [
+            dict(id="I2", kind="port", center_mm=[99, 5]),
+            dict(id="O2", kind="port", center_mm=[195, 101]),
+        ]
+        spec["edges"] += [
+            {"from": "I2", "to": "M", "radius_mm": 2},
+            {"from": "M", "to": "O2", "radius_mm": 2},
+        ]
+        layout = run("layout", spec)
+        self.assertEqual(layout["state"], "pass")
+        self.assertEqual(layout["placement"]["holes"], 4)
+        angles = [r["incidence_deg"] for r in layout["routes"] if r["to"] == "M"]
+        self.assertEqual(len(angles), 2)
+        self.assertEqual(angles[0], 45)
+        self.assertAlmostEqual(angles[1], 45.60309119)
+        parts = [
+            run(
+                "select",
+                dict(
+                    kind="mirror",
+                    wavelength_nm=1064,
+                    aperture=dict(radius_mm=1, incidence_deg=angle),
+                ),
+            )
+            for angle in angles
+        ]
+        self.assertTrue(parts[0]["candidates"])
+        self.assertFalse(parts[1]["candidates"])
+        self.assertTrue(parts[1]["rejected"])
+        self.assertEqual(
+            {r["aperture"]["reason"] for r in parts[1]["rejected"]},
+            {"Incidence outside catalog range"},
+        )
 
     def test_all_holes_and_grid_phase(self):
         spec = one(MIRROR, anchor_mm=[100, 100])
@@ -173,7 +217,9 @@ class Installation(unittest.TestCase):
             delivery.issue(target, "layout", spec, run("layout", spec))
             self.assertTrue(delivery.verify(target, run)["verified"])
             drawing = target / "board.svg"
-            self.assertIn(MIRROR, drawing.read_text(encoding="utf-8"))
+            self.assertIn(
+                spec["placement"]["stations"]["M"]["record"], drawing.read_text(encoding="utf-8")
+            )
             ElementTree.parse(drawing)
             drawing.write_text("<svg/>", encoding="utf-8")
             with self.assertRaises(ValueError):

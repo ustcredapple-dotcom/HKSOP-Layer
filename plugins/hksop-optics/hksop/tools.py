@@ -476,13 +476,13 @@ TOOLS = {
         _edit("rollback"),
     ),
     "layout": Tool(
-        "Place and check beam corridors. Supply placement.stations with HKsop kit IDs for real mounting checks.",
+        "Check corridors and registered kit poses. Review actuation and planar mirror incidence_deg on incoming routes. Check optics separately.",
         "board_mm nodes edges",
         "gap_mm margin_mm step_mm budget distances placement",
         lambda request: layout(request, prepare=board.prepare),
     ),
     "module_layout": Tool(
-        "Match a matrix or single unknown intent, solve one physical control tuple and place a supplied module.",
+        "Match a matrix or single unknown intent and place a module. Prefer non-motorized candidates unless placement.motorized is specified.",
         "document modules placement",
         "",
         modules.select,

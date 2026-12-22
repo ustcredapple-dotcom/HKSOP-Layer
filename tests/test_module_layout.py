@@ -44,6 +44,25 @@ def example():
 
 
 class Atomic(unittest.TestCase):
+    def test_setup_does_not_require_a_motor_but_explicit_actuation_wins(self):
+        case = example()
+        case["placement"].pop("motorized")
+        active, passive = case["modules"]
+        active["document"]["meta"]["layout"].update(height_mm=62.5, motorized=1)
+        original = deepcopy(case)
+        for order in (case["modules"], list(reversed(case["modules"]))):
+            r = run("module_layout", dict(case, modules=order))
+            self.assertEqual(r["module"]["id"], "Short")
+            self.assertEqual(r["trials"][-1]["motorized"], 0)
+        self.assertEqual(case, original)
+        case["placement"]["motorized"] = 1
+        self.assertEqual(run("module_layout", case)["module"]["id"], "Tall")
+        case["placement"].pop("motorized")
+        passive["document"]["meta"]["layout"]["height_mm"] = 75
+        r = run("module_layout", case)
+        self.assertEqual(r["module"]["id"], "Tall")
+        self.assertEqual([attempt["state"] for attempt in r["trials"]], ["fail", "pass"])
+
     def test_board_and_transfer_witness(self):
         case = example()
         original = deepcopy(case)

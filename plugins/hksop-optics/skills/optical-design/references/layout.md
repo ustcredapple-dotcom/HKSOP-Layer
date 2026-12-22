@@ -22,7 +22,7 @@ Start with the [installation rules](../../../hksop/standards/engineering/assembl
     "board": {"origin_mm": [12.5, 12.5], "pitch_mm": 12.5},
     "height_mm": 62.5,
     "stations": {
-      "M": {"record": "motor-1-45-flip-3dp-r1", "anchor_mm": [100, 100], "yaw_deg": 0}
+      "M": {"record": "adjustable-1-45", "anchor_mm": [100, 100], "yaw_deg": 0}
     }
   }
 }
@@ -31,6 +31,8 @@ Start with the [installation rules](../../../hksop/standards/engineering/assembl
 Use `hksop-library show ID` to inspect each station. Check `entries.kits.layout`, optical slots and height. In `placement`, supply stations, the actual board grid and any `occupied_holes_mm`. Defaults are the dimensions in this example for pitch, first hole and height. A board with another hole phase needs its own `origin_mm`. The regular grid stops at the opposite edge margin. Exclude unavailable holes. Review nonuniform boards separately.
 
 `center_mm` is the optical datum. An explicit `anchor_mm` determines it. If both are supplied they must agree. Alternatively, supply `positions_mm` or let the solver place a station from a connected edge. The first hole determines a necessary offset for the search. Every rotated hole and the full box are then checked. An optional `size_mm` adds a centered reservation. `kind: "port"` denotes a physical boundary plane without a body. A missing item requires a real reservation, remains `unknown` and must not be disguised as a port. Read `placement.stations` and `placement.missing` in the output. The SVG in a layout bundle is included in replay.
+
+For each station check the actual `actuation` against the locked setup and run commands. A fixed turn uses a manual mount here. On a registered planar mirror, each incoming route gives `incidence_deg` from the solved ray and surface normal. Use that angle and the local optical beam radius with `check_part`. The route radius may include mechanical clearance. For a tilted or moving beam use the 3D ray at each setting. A layout pass covers mounting only.
 
 ## Study declared envelopes without mounting data
 

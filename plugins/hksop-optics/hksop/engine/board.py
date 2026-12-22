@@ -113,6 +113,10 @@ def _check_ports(row, routes):
             core.check(abs(cosine) > 1e-9, f"Grazing incidence at {key}")
             if mode == "mirror":
                 core.check((cosine < 0) == bool(index), f"Mirror back at {key}")
+                if index:
+                    # One value per arrival, including returns. Use the ray,
+                    # not the assembly name or the requested turn angle.
+                    edge["incidence_deg"] = abs((a - normal + 90) % 180 - 90)
             if mode != "pbs" and row["outer_radius_mm"]:
                 # Outer diameter is an upper bound, never a clear-aperture guarantee.
                 core.check(
@@ -240,6 +244,7 @@ def prepare(spec, table, dimensions):
             anchor_mm=anchor,
             yaw_deg=yaw,
             height_mm=number(kit["opticalAxisHeightMm"]),
+            actuation=kit.get("actuation"),
             primitive=kit.get("primitive"),
             family=kit.get("family"),
         )

@@ -13,7 +13,7 @@
     "board": {"origin_mm": [12.5, 12.5], "pitch_mm": 12.5},
     "height_mm": 62.5,
     "stations": {
-      "M": {"record": "motor-1-45-flip-3dp-r1", "anchor_mm": [100, 100], "yaw_deg": 0}
+      "M": {"record": "adjustable-1-45", "anchor_mm": [100, 100], "yaw_deg": 0}
     }
   }
 }
