@@ -17,7 +17,7 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 
 Read [operating requirements](../../hksop/standards/engineering/operation.md) or `hksop://standards/engineering/operation` **before** choosing a topology. Derive independent functions from the measurement planes, frequencies, shot sequence and quantities that must stay fixed. Compare shared and independent paths. Do not infer fiber count from beam directions or independent absolute power from a ratio request.
 
-Distinguish individual settings, simultaneous outputs, a certified range and a weighted fraction. State the population and denominator. For a missing critical input, invert the acceptance conditions to find the usable range or give a limiting case. Keep assumptions conditional.
+Stop at the light delivered to the specified ports or region. Leave sample response to the experiment. If an experimental goal lacks an optical target, report achievable light and the missing specification. Distinguish sequential settings from simultaneous beams. State reference planes and denominators for optical efficiencies. Bound missing inputs when possible.
 
 Find one alignment for all shots. Try locking a control and solving for the others before assigning an actuator. Match the registered actuation of every station to its physical task. Keep setup-only adjustments manual. Retain explicit hardware choices. Verify transitions against available time, actual disturbances against residual tolerances and return loads across settings. For polarization, name the incident states, required reachable set and locked tolerances. Select an implementation only after proving the required coverage. Trace the actual monitor plane and flag changes it cannot observe.
 

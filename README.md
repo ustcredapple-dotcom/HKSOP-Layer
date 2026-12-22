@@ -24,7 +24,7 @@ Give an agent the input beam, target outputs and constraints. It proposes optica
 
 **Scanning power ratios can require fewer actuators.** Hold one alignment across all requested shots. All three powers can change with one moving axis. See [operating requirements](plugins/hksop-optics/hksop/standards/engineering/operation.md), [the four-shot PM example](docs/operating-points.zh-CN.md) and [20 cold-atom dissertations](docs/cold-atom-optics.zh-CN.md) (in Chinese).
 
-**State what the design covers.** Work back from acceptance at the target plane. Distinguish a point, a guaranteed range and a fraction of a given distribution. Freeze alignment, replay the sequence on time and check each installed optic at every visit. See [incidence and aperture checks](plugins/hksop-optics/hksop/standards/engineering/aperture.md).
+**The design ends at the delivered optical field.** Work back from optical targets at the specified ports or region. Freeze alignment, replay the sequence on time and check each installed optic at every visit. Leave sample response to the experiment. See [incidence and aperture checks](plugins/hksop-optics/hksop/standards/engineering/aperture.md).
 
 Start with a [registered mirror](docs/examples/standard-mirror.json) or a [three-output fiber design](docs/examples/standard-fiber.json). See [the runnable examples](docs/architecture.zh-CN.md) and [HKsop board rules](plugins/hksop-optics/hksop/standards/engineering/assembly.md). A layout needs real kit bindings to establish mounting. Nominal power, assigned holes and alignment range have separate checks.
 

@@ -116,6 +116,7 @@ class StdioTests(unittest.IsolatedAsyncioTestCase):
         uri = "hksop://standards/engineering/operation"
         guide = await self.rpc("resources/read", {"uri": uri})
         self.assertIn("所有实验点共用一次装调", guide["contents"][0]["text"])
+        self.assertIn("样品响应由实验端判断", guide["contents"][0]["text"])
 
     async def test_aperture_rule_and_selection_over_stdio(self):
         await self.initialize()
