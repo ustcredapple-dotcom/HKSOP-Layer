@@ -7,10 +7,19 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from hksop.design import adjustments as mount_design
+from hksop.design.layout import layout
 from hksop.language import core
 from hksop.library import directory, module
 from hksop.realization import mounts
-from hksop.tools import run
+from hksop.tools import run as tool_run
+
+
+def run(action, request):
+    # Reproduce the original v1 archive, including its historical reservation.
+    if action == "layout":
+        return mount_design.run(core.loads(core.dumps(request)), layout, replay=True)
+    return tool_run(action, request)
 
 
 @unittest.skipUnless(
@@ -21,15 +30,21 @@ class Return(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.path = Path(temp.name)
-        self.pair = run("example", {"name": "adjustable"})["request"]
+        self.pair = core.loads(
+            (Path(__file__).parent / "fixtures/archived-adjustable.json").read_text()
+        )
 
     def _return(self, request):
-        from hksop_creator import compose
+        from hksop_creator import build, mount_cad
+
+        from hksop.library import mounts as old
 
         folder = self.path / "M"
         pending = run("layout", request)
         self.assertEqual(pending["state"], "unknown")
-        compose.compose(pending, folder, "M")
+        fixture = old.legacy_recipe(pending["wishes"]["M"])
+        parts = mount_cad.assemble(fixture["mapping"]["meta"]["mount"])
+        build._create(fixture, folder, lambda path: mount_cad.write(path, parts))
         full = dict(request, modules=[module.read(folder)])
         result = run("layout", full)
         self.assertEqual(result["state"], "pass")

@@ -4,11 +4,19 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 
-from hksop.design.layout import svg
+from hksop.design import adjustments as mount_design
+from hksop.design.layout import layout, svg
 from hksop.language import core, matrix
 from hksop.library import module, mounts
 from hksop.realization import mounts as physical
-from hksop.tools import run
+from hksop.tools import run as tool_run
+
+
+def run(action, request):
+    # Reproduce the original v1 archive, including its historical reservation.
+    if action == "layout":
+        return mount_design.run(core.loads(core.dumps(request)), layout, replay=True)
+    return tool_run(action, request)
 
 
 def example(name="adjustable-mirror"):
@@ -17,7 +25,7 @@ def example(name="adjustable-mirror"):
 
 def nominal(wish):
     """Math-only package. Geometry is checked independently by the CAD job."""
-    r = mounts.recipe(wish)
+    r = mounts.legacy_recipe(wish)
     doc = matrix.document(r["mapping"])
     doc["meta"].update(
         module=dict(format=module.FORMAT, id=doc["id"], revision="1", evidence="nominal"),
@@ -72,7 +80,7 @@ class Handoff(unittest.TestCase):
         self.assertEqual(result["source_sha256"], r["source_sha256"])
 
     def test_retaining_two_hole_sets_on_partial_return_in_both_orders(self):
-        src = run("example", {"name": "adjustable"})["request"]
+        src = core.loads((Path(__file__).parent / "fixtures/archived-adjustable.json").read_text())
         start = run("layout", src)
         self.assertEqual(start["mounts"]["L"]["settings"]["y"], 4.75)
         self.assertEqual(set(start["wishes"]), {"L", "M"})
@@ -117,7 +125,7 @@ class Handoff(unittest.TestCase):
             self.assertIn("hole", " ".join(r["issues"]))
             candidate = nominal(r["wishes"]["M"])
             self.assertEqual(run("layout", dict(src, modules=[candidate]))["state"], "fail")
-        src = run("example", {"name": "adjustable"})["request"]
+        src = core.loads((Path(__file__).parent / "fixtures/archived-adjustable.json").read_text())
         src["nodes"][3]["center_mm"] = [50, 129.75]
         src["nodes"][4]["center_mm"] = [150, 129.75]
         src["nodes"][5]["center_mm"] = [245, 129.75]
@@ -155,7 +163,7 @@ class Handoff(unittest.TestCase):
                 nominal(r["wishes"]["M"])
 
     def test_unresolved_payload_never_disappears(self):
-        src = run("example", {"name": "adjustable"})["request"]
+        src = core.loads((Path(__file__).parent / "fixtures/archived-adjustable.json").read_text())
         src["nodes"][4]["kind"] = "pbs"
         r = run("layout", src)
         self.assertEqual(set(r["wishes"]), {"M", "L"})
@@ -177,7 +185,7 @@ class Handoff(unittest.TestCase):
             run("layout", dict(src, port_heights_mm={"M": 60}))
 
     def test_detection_keeps_unassigned_nodes_and_preserves_unknown_datums(self):
-        src = run("example", {"name": "adjustable"})["request"]
+        src = core.loads((Path(__file__).parent / "fixtures/archived-adjustable.json").read_text())
         del src["placement"]["stations"]["M"]
         r = run("layout", src)
         self.assertEqual(r["state"], "unknown")

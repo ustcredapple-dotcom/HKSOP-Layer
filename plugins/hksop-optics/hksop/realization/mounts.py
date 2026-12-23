@@ -292,3 +292,136 @@ def build(request, result, folders, output):
     return dict(
         state="pass", step_sha256=digest, stations=sorted(optics), manufacturing_released=False
     )
+
+
+def build_review(request, result, folders, output):
+    """Return held models to their board datums. Never promote a review to an installation."""
+    from hksop.library import review
+
+    core.check(
+        result.get("placement") and result.get("state") != "fail" and folders,
+        "Resolve layout conflicts and return original reviews first",
+    )
+    result = mounts.exact(result)
+    source = {k: v for k, v in request.items() if k != "modules"}
+    core.check(
+        mounts.fingerprint(source) == result["source_sha256"],
+        "Layout no longer matches the drawing",
+    )
+    spec = scene.board_spec(mounts.exact(request["placement"]["board"]))
+    result["placement"]["board"] = spec
+    output = Path(output)
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(output)
+    try:
+        from hksop.cad import solids as cad
+    except ImportError as exc:
+        raise ValueError("Review STEP requires the cad extra") from exc
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with cad.kernel(), TemporaryDirectory(dir=output.parent) as temp:
+        folder = Path(temp) / "board-review"
+        folder.mkdir()
+        shapes, info, optics = {}, {}, {}
+        for folder_in in folders:
+            doc = review.read(folder_in)
+            name = doc["wish"]["station"]
+            bound = result["placement"]["stations"][name]["mount"]
+            core.check(
+                name not in info
+                and bound["state"] == "review_blocked"
+                and bound["mapping_sha256"] == mounts.fingerprint(doc),
+                "Unbound or changed review",
+            )
+            solution = doc["solution"]
+            revision, _ = review.assets(solution, library.attached())
+            pose = scene.transform(*doc["wish"]["anchor_mm"], 0)
+            parts = cad.assembly_parts(Path(folder_in) / review.STEP)
+            for key, shape in parts.items():
+                shapes[name + "/" + key] = cad.transform(shape, pose)
+            optics[name] = name + "/MIRROR_D25p4_T6_NOMINAL"
+            core.check(optics[name] in shapes, "Original nominal blank missing")
+            info[name] = dict(
+                library_revision=revision,
+                step=doc["step"],
+                pose=pose,
+                blocks=solution["blocks"],
+                normal=solution["normal"],
+                center_mm=solution["center_mm"],
+                target_mm=solution["target_mm"],
+                height_error_mm=solution["height_error_mm"],
+                placement_allowed=False,
+                issues=solution["issues"],
+            )
+        core.check(
+            set(info) == result["wishes"].keys(), "Return every pending review before board export"
+        )
+        registered = _registered(cad, result, shapes, info, optics)
+        rays, _ = _routes(request, result, optics)
+        shapes["Board"] = cad.board(spec)
+        path = folder / "review-board.step"
+        cad.export(shapes, path)
+        audit = cad.verify(shapes, path, rays)
+        core.check(not audit["issues"], "Incomplete review STEP readback: " + str(audit["issues"]))
+        after = cad.assembly_parts(path, allow_groups=bool(registered))
+        grid = {
+            (x, y)
+            for x, y, r in cad.mounting_holes(after["Board"], base=-spec["size_mm"][2])
+            if abs(2 * r - spec["hole_diameter_mm"]) < 1e-5
+        }
+        for name, item in info.items():
+            faces = cad.disk_faces(after[optics[name]], 12.7)
+            core.check(len(faces) == 2, "Original mirror faces missing")
+            pt, n = min(faces, key=lambda f: math.dist(f[1], item["normal"]))
+            core.check(
+                math.dist(pt, item["center_mm"]) < 1e-6 and math.dist(n, item["normal"]) < 1e-8,
+                "Review changed the registered optical pose",
+            )
+            keys = (
+                "LX7_post",
+                "Yaw_H12p5",
+                "Yaw_POST-H12",
+                "H25",
+                "H12p5-B4-R3",
+                "Yaw_AI21D-L",
+                "Yaw_AI21-D-R1-L",
+            )
+            (foot,) = [after[name + "/" + k] for k in keys if name + "/" + k in after]
+            holes = {(x, y) for x, y, r in cad.mounting_holes(foot) if abs(r - 3.2) < 1e-5}
+            expected = {
+                tuple(round(float(x), 6) for x in h)
+                for h in result["placement"]["stations"][name]["holes_mm"]
+            }
+            core.check(
+                len(holes) == 4 and holes == expected and holes <= grid,
+                "Incorrect original board footprint",
+            )
+            item.update(
+                actual_center_mm=pt, actual_normal=n, step_holes_mm=[list(q) for q in sorted(holes)]
+            )
+        with path.open("rb") as stream:
+            digest = file_digest(stream, "sha256").hexdigest()
+        report = dict(
+            state="blocked",
+            board=spec,
+            stations=info,
+            registered=registered,
+            beams=rays,
+            source_sha256=result["source_sha256"],
+            step_sha256=digest,
+            geometry=audit,
+            placement_allowed=False,
+            manufacturing_released=False,
+            scope="Held board review. Verify each returned body with Creator. No stock admission.",
+        )
+        (folder / "review-board.json").write_text(core.dumps(report) + "\n", encoding="utf-8")
+        if output.exists() or output.is_symlink():
+            raise FileExistsError(output)
+        folder.rename(output)
+    return dict(
+        state="blocked",
+        step_sha256=digest,
+        stations=sorted(info),
+        geometry=audit["state"],
+        placement_allowed=False,
+        manufacturing_released=False,
+    )

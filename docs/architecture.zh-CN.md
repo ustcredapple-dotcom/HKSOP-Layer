@@ -36,7 +36,7 @@ hksop verify fiber-board
 
 ## 把余下的偏移交回 Creator
 
-对已摆好的镜架或透射座，用 `layout` 的 `adjustments` 提出需求。Library 给出名义接口、读数与映射，Creator 写出两个文件，再交给 Layer 的同一工位。见[可调工位实例](adjustable-modules.zh-CN.md)。以下安装命令同时适用于这条流程。
+用 `layout` 的 `adjustments` 保留需要预调的工位。Library 根据原器件定义选件。Creator 读取核验过的原件 STEP 生成评审模型和映射，Layer 在原锚点复核。原件缺失或不兼容的工位保留待解，已受阻模型禁止转为可安装。见[原件回装算例](adjustable-modules.zh-CN.md)。
 
 ## 一个贯穿四库的例子
 
@@ -45,7 +45,7 @@ hksop verify fiber-board
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install '.[cad]' "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@7506a0dc367687a54294736e248bfe274d2cb9f6"
+python -m pip install '.[cad]' "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@dd79b4fcc58ad87f4704c665dadc0a2a58caf71b"
 hksop-creator demo Pair625
 hksop-creator demo Pair750 --height 75
 hksop-library read Pair625 | hksop trace

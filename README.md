@@ -16,7 +16,7 @@ English · [简体中文](README.zh-CN.md)
 
 Give an agent the input beam, target outputs and constraints. It proposes optical graphs. HKSOP computes their behavior, searches for shared settings, checks the layout and returns evidence the agent can use to revise the design.
 
-Try `hksop layout --example adjustable --bundle start` to reserve two unresolved stations. [Build and return adjustable modules](docs/adjustable-modules.zh-CN.md) shows how to compose translation, yaw and pitch in Creator, reinstall each module, and check the board STEP. The new parts are nominal manual presets.
+Use `hksop layout docs/examples/original-controls.json --bundle before` to reserve an adjustable station. [Build and return a review](docs/adjustable-modules.zh-CN.md) explains how Creator reads the original LX7, AI21 and L50 STEP files, checks the resulting pose and returns it to the same board. A held model stays pending.
 
 ![Ideal 399 nm fiber fan-out with three independent power controls](docs/optical-path.svg)
 

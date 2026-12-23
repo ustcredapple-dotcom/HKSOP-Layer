@@ -269,4 +269,8 @@ def attach(root):
 
 def read_module(folder):
     """Load the two-file package through the CLI's local storage boundary."""
+    from hksop.library import review
+
+    if (Path(folder) / review.REPORT).exists():
+        return review.read(folder)
     return module.read(folder)

@@ -1,0 +1,77 @@
+{
+  "board_mm": [
+    300,
+    250
+  ],
+  "nodes": [
+    {
+      "id": "I",
+      "kind": "port",
+      "center_mm": [
+        39.683982822,
+        231.066017178
+      ]
+    },
+    {
+      "id": "M",
+      "kind": "mirror",
+      "center_mm": [
+        145.75,
+        125
+      ]
+    },
+    {
+      "id": "O",
+      "kind": "port",
+      "center_mm": [
+        222.8898019937,
+        216.804199021
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "I",
+      "to": "M",
+      "radius_mm": 1.5
+    },
+    {
+      "from": "M",
+      "to": "O",
+      "radius_mm": 1.5
+    }
+  ],
+  "placement": {
+    "board": {
+      "origin_mm": [
+        12.5,
+        12.5
+      ],
+      "pitch_mm": 12.5,
+      "size_mm": [
+        300,
+        250,
+        12
+      ],
+      "hole_diameter_mm": 6
+    },
+    "height_mm": 87.5,
+    "stations": {
+      "M": {
+        "record": "custom",
+        "anchor_mm": [
+          150,
+          125
+        ]
+      }
+    }
+  },
+  "port_heights_mm": {
+    "O": 82.8696662674
+  },
+  "adjustments": {
+    "M": {
+      "normal_az_deg": 90
+    }
+  }
+}

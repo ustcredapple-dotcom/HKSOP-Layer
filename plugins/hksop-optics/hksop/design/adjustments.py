@@ -8,7 +8,7 @@ from hksop.engine import board
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.language import core
-from hksop.library import directory, module, mounts
+from hksop.library import controls, directory, module, mounts, review
 
 
 def _intersection(nodes, name, edges):
@@ -187,14 +187,48 @@ def _wish(src, nodes, name, options, digest):
     return wish
 
 
+def _original(wish, placement):
+    """Make the physical grid explicit without changing the original project digest."""
+    grid = placement.get("board", {})
+    return dict(
+        wish,
+        format=controls.WISH,
+        board_pitch_mm=grid.get("pitch_mm", controls.PITCH),
+        board_origin_mm=grid.get("origin_mm", [controls.PITCH] * 2),
+    )
+
+
 def _installation(wish, package):
     """Use only canonical mounting offsets. A pending reservation is not stock."""
     anchor = board.vector(wish["anchor_mm"], 2)
     target = board.vector(wish["target_mm"], 3)
-    layout = dict(size_mm=mounts.SIZE, holes_mm=mounts.HOLES)
+    original = wish["format"] == controls.WISH
+    layout = (
+        dict(size_mm=controls.ENVELOPE, holes_mm=controls.HOLES)
+        if original
+        else dict(size_mm=mounts.SIZE, holes_mm=mounts.HOLES)
+    )
     label = "Pending_" + mounts.fingerprint(wish)[:20]
     info = dict(state="pending", reference=wish["reference"], project_sha256=wish["project_sha256"])
-    if package is not None:
+    if package is not None and original:
+        core.check(
+            package["wish_sha256"] == mounts.fingerprint(wish),
+            "Stale or foreign review at " + wish["station"],
+        )
+        data = package["solution"]
+        label = "Review_" + package["wish_sha256"][:20]
+        info.update(
+            state="review_blocked",
+            mapping_sha256=mounts.fingerprint(package),
+            controls=data["settings"],
+            blocks=data["blocks"],
+            step=package["step"],
+            model_center_mm=data["center_mm"],
+            height_error_mm=data["height_error_mm"],
+            placement_allowed=False,
+            manufacturing_released=False,
+        )
+    elif package is not None:
         meta = package["document"]["meta"]
         data = meta["mount"]
         core.check(
@@ -303,7 +337,36 @@ def _unchanged(request, node, key, options, plan=None):
     return values is not None and not any(values[a] for a in ("yaw", "pitch"))
 
 
-def run(request, layout):
+def _adjacent(result, details, request):
+    """A reverse LX7 cannot assume an occupied or off-board adjacent post."""
+    spec = result["placement"]
+    rows = spec["stations"]
+    grid = spec["board"]
+    reserved = request.get("placement", {}).get("occupied_holes_mm", [])
+    for name, row in details.items():
+        trans = row.get("configuration", {}).get("translation", {})
+        other = trans.get("adjacent_site_mm")
+        if other is None:
+            continue
+        busy = [*reserved, *(p for k, r in rows.items() if k != name for p in r["holes_mm"])]
+        holes = [[a + b for a, b in zip(other, delta, strict=True)] for delta in controls.HOLES]
+        available = all(
+            all(
+                origin <= v <= span - origin
+                for v, origin, span in zip(h, grid["origin_mm"], grid["size_mm"], strict=True)
+            )
+            and not any(math.dist(h, p) < 1e-6 for p in busy)
+            for h in holes
+        )
+        row["adjacent_holes_available"] = available
+        if not available:
+            result["state"] = "fail"
+            result.setdefault("issues", []).append(
+                name + ": reversed LX7 requires the adjacent post holes"
+            )
+
+
+def run(request, layout, *, replay=False):
     if not any(k in request for k in ("adjustments", "port_heights_mm", "modules")):
         return layout(request, prepare=board.prepare)
     args = deepcopy(request)
@@ -372,11 +435,19 @@ def run(request, layout):
     inferred = dict(args, port_heights_mm=heights)
     packages = {}
     for req in candidates:
-        meta = module.validate(req)["document"]["meta"]
-        core.check(mounts.is_mount(meta), "Expected a Creator mount package")
-        key = meta["mount"]["wish"]["station"]
+        if req.get("format") == controls.REVIEW:
+            key = review.validate(req)["wish"]["station"]
+        else:
+            meta = module.validate(req)["document"]["meta"]
+            core.check(mounts.is_mount(meta), "Expected a Creator mount package")
+            key = meta["mount"]["wish"]["station"]
+            replay = True
         core.check(key in explicit and key not in packages, "Unexpected or duplicate mount " + key)
         packages[key] = req
+    core.check(
+        not replay or all(d.get("format") != controls.REVIEW for d in packages.values()),
+        "Do not mix original reviews and archived nominal modules",
+    )
     pending = {}
     details = {}
     bound = {}
@@ -385,15 +456,22 @@ def run(request, layout):
         core.check(nodes[name]["kind"] != "port", "Cannot install at a reference port")
         try:
             wish = _wish(inferred, nodes, name, options, digest)
-            plan = mounts.solve(wish)
+            if not replay:
+                wish = _original(wish, inferred["placement"])
+            plan = mounts.legacy_solve(wish) if replay else controls.solve(wish)
             if name in automatic and _unchanged(inferred, nodes[name], name, options, plan):
                 core.check(name not in packages, "Unneeded custom mount at " + name)
                 unchanged.add(name)
                 continue
-            if name not in packages:
+            if name not in packages or not replay:
                 pending[name] = wish
-            bound[name] = _installation(wish, packages.get(name))
-            details[name] = dict(plan, station=name, installed=name in packages)
+            if replay or "configuration" in plan:
+                bound[name] = _installation(wish, packages.get(name))
+            else:
+                core.check(name not in packages, "Stale or incompatible review at " + name)
+            details[name] = dict(plan, station=name, installed=replay and name in packages)
+            if not replay:
+                details[name]["review_returned"] = name in packages
         except core.Unknown as exc:
             core.check(name not in packages, "Missing datum for returned station " + name)
             if name in automatic and _unchanged(inferred, nodes[name], name, options):
@@ -408,7 +486,7 @@ def run(request, layout):
                 name
             }
             pending[name] = dict(
-                format=mounts.WISH,
+                format=mounts.WISH if replay else controls.WISH,
                 station=name,
                 project_sha256=digest,
                 reference=stations[name].get("record"),
@@ -449,5 +527,9 @@ def run(request, layout):
         for key in details.keys() & result["placement"]["stations"].keys():
             if "settings" in details[key]:
                 result["placement"]["stations"][key]["mount"]["controls"] = details[key]["settings"]
-        result["placement"]["scope"] += " Adjustable mounts are nominal custom modules."
+        result["placement"]["scope"] += (
+            " Archived nominal modules." if replay else " Review sites are reserved, not installed."
+        )
+        if not replay:
+            _adjacent(result, details, request)
     return result

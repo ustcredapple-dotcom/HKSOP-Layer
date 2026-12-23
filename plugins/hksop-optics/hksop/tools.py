@@ -485,7 +485,7 @@ TOOLS = {
         _edit("rollback"),
     ),
     "layout": Tool(
-        "Check corridors and registered kit poses. Use adjustments to reserve stations and return wishes, then modules to rebind Creator results. Try example adjustable. Enforce optional placement.stations.<id>.motorized (1 or 0) against actuation. Review mirror incidence_deg and optical limits separately.",
+        "Check corridors and registered kit poses. Use adjustments to keep valid standard kits and request actual Library controls. Return Creator reviews through modules. Blocked models stay pending. Try example adjustable. Enforce optional placement.stations.<id>.motorized (1 or 0) against actuation. Review mirror incidence_deg and optical limits separately.",
         "board_mm nodes edges",
         "gap_mm margin_mm step_mm budget distances placement adjustments port_heights_mm modules",
         lambda request: mount_design.run(request, layout),

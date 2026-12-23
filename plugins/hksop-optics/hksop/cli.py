@@ -43,7 +43,13 @@ def main(argv=None) -> int:
         source.add_argument("input", nargs="?", help="UTF-8 JSON file (stdin by default)")
         source.add_argument("--example", choices=tuple(EXAMPLES))
         if name == "layout":
-            cmd.add_argument(
+            export = cmd.add_mutually_exclusive_group()
+            export.add_argument(
+                "--review-assembly",
+                type=Path,
+                help="Reinsert held Library models on a separate review board",
+            )
+            export.add_argument(
                 "--assembly",
                 type=Path,
                 help="Write a complete, checked custom-mount STEP assembly to a new directory",
@@ -119,6 +125,8 @@ def main(argv=None) -> int:
             assembly = None
             if args.action == "layout" and args.assembly:
                 assembly = mounts.build(request, result, args.module, args.assembly)
+            if args.action == "layout" and args.review_assembly:
+                assembly = mounts.build_review(request, result, args.module, args.review_assembly)
             if args.bundle:
                 result = issue(args.bundle, args.action, request, result)
             if assembly is not None:

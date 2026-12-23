@@ -1,0 +1,118 @@
+{
+  "board_mm": [
+    475,
+    275
+  ],
+  "nodes": [
+    {
+      "id": "I",
+      "kind": "port",
+      "center_mm": [
+        108.25,
+        0
+      ]
+    },
+    {
+      "id": "M",
+      "kind": "mirror",
+      "center_mm": [
+        108.25,
+        100
+      ]
+    },
+    {
+      "id": "O",
+      "kind": "port",
+      "center_mm": [
+        237.6665694882,
+        111.4115629436
+      ]
+    },
+    {
+      "id": "L_in",
+      "kind": "port",
+      "center_mm": [
+        225,
+        204.75
+      ]
+    },
+    {
+      "id": "L",
+      "kind": "lens",
+      "center_mm": [
+        325,
+        204.75
+      ]
+    },
+    {
+      "id": "L_out",
+      "kind": "port",
+      "center_mm": [
+        450,
+        204.75
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "I",
+      "to": "M",
+      "radius_mm": 1.5
+    },
+    {
+      "from": "M",
+      "to": "O",
+      "radius_mm": 1.5
+    },
+    {
+      "from": "L_in",
+      "to": "L",
+      "radius_mm": 2.5
+    },
+    {
+      "from": "L",
+      "to": "L_out",
+      "radius_mm": 2.5
+    }
+  ],
+  "placement": {
+    "board": {
+      "origin_mm": [
+        12.5,
+        12.5
+      ],
+      "pitch_mm": 12.5,
+      "size_mm": [
+        475,
+        275,
+        12
+      ],
+      "hole_diameter_mm": 6
+    },
+    "height_mm": 62.5,
+    "stations": {
+      "M": {
+        "record": "adjustable-1-45",
+        "anchor_mm": [
+          112.5,
+          100
+        ],
+        "yaw_deg": 0
+      },
+      "L": {
+        "record": "new-lens-filter",
+        "anchor_mm": [
+          325,
+          200
+        ],
+        "yaw_deg": 0
+      }
+    }
+  },
+  "port_heights_mm": {
+    "O": 57.9035042593
+  },
+  "adjustments": {
+    "*": {}
+  }
+}
