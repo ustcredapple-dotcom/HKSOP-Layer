@@ -271,6 +271,108 @@ class Contract(unittest.TestCase):
                 bundle.build(source, fixture, dest)
 
 
+class Readout(unittest.TestCase):
+    def setUp(self):
+        # Two optical stations already have kit CAD, one requires a camera,
+        # one has a held return. Only one of the three carriers needs a support.
+        self.data = dict(
+            summary=dict(
+                targets=2,
+                fields=14,
+                misses=["A.x"],
+                stations=5,
+                optical_stations=4,
+                carriers=3,
+                step_instances=6,
+                original_kit_instances=2,
+                standard=1,
+                returned=["Fold"],
+                missing_optics=["Camera"],
+                support_requests=["Riser"],
+                requested=4,
+                acknowledged=4,
+                undelivered=[],
+                input_arms=1,
+                independent_taps=1,
+                beams=8,
+                unrelated_crossings=0,
+                tube_contacts=1,
+                pairs_intersecting=0,
+                pairs_indeterminate=1,
+            ),
+            inventory=dict(
+                Inlet=dict(state="stock_pose", asset={"role": "step"}),
+                Tap=dict(state="stock_under_review", asset={"role": "step"}),
+                Fold=dict(state="review_blocked"),
+                Camera=dict(state="needs_design"),
+                Riser=dict(state="needs_design"),
+            ),
+            interfaces=dict(
+                A=dict(job=None, proposal=dict(direct_pattern=True)),
+                B=dict(job=None, proposal=dict(direct_pattern=True)),
+                C=dict(job="Riser", proposal=None),
+            ),
+            assembly=dict(
+                instances={
+                    k: {}
+                    for k in (
+                        "Board/A",
+                        "Board/B",
+                        "Board/C",
+                        "Station/Inlet",
+                        "Station/Tap",
+                        "Station/Fold",
+                    )
+                },
+                missing={"Camera": "missing", "Riser": "support"},
+            ),
+            handoff=dict(
+                standard=["Inlet"],
+                jobs=dict(
+                    Tap=dict(state="needs_design"),
+                    Fold=dict(state="review_blocked"),
+                    Camera=dict(state="needs_design"),
+                    Riser=dict(state="needs_design"),
+                ),
+            ),
+        )
+
+    def test_carriers_are_distinct_from_requests_and_returns(self):
+        r = bundle.readout(self.data)
+        self.assertEqual(r["support_request_count"], 1)
+        self.assertEqual(r["direct_pattern_count"], 2)
+        self.assertEqual(r["stock_under_review_count"], 1)
+        self.assertEqual(r["returned_count"], 1)
+        self.assertEqual(r["missing_optics_count"], 1)
+        self.assertIn("3 块载板中 2 块有直装孔位候选，另 1 块需支撑或转接", r["brief_zh"])
+        self.assertEqual(r["support_requests"], ["Riser"])
+        self.assertNotIn("brief_zh", self.data["summary"])
+
+    def test_same_totals_do_not_cover_a_wrong_carrier_or_missing_station(self):
+        entries = self.data["assembly"]["instances"]
+        entries["Board/D"] = entries.pop("Board/A")
+        with self.assertRaisesRegex(ValueError, "Carrier count"):
+            bundle.readout(self.data)
+        entries["Board/A"] = entries.pop("Board/D")
+        entries["Station/Camera"] = entries.pop("Station/Tap")
+        with self.assertRaisesRegex(ValueError, "Station outcomes"):
+            bundle.readout(self.data)
+
+    def test_no_receipt_must_remain_visible_in_counts(self):
+        self.data["handoff"]["jobs"]["Riser"]["state"] = "undelivered"
+        with self.assertRaisesRegex(ValueError, "receipt counts"):
+            bundle.readout(self.data)
+        self.data["summary"].update(acknowledged=3, undelivered=["Riser"])
+        reply = bundle.readout(self.data)
+        self.assertEqual(reply["undelivered_count"], 1)
+        self.assertIn("3/4，未送达 1", reply["brief_zh"])
+
+    def test_a_displayed_carrier_without_a_job_needs_a_matched_pattern(self):
+        self.data["interfaces"]["B"]["proposal"]["direct_pattern"] = False
+        with self.assertRaisesRegex(ValueError, "Carrier count"):
+            bundle.readout(self.data)
+
+
 @unittest.skipUnless(find_spec("OCP"), "Only the CAD extra needs a STEP kernel")
 class LocalReview(unittest.TestCase):
     def setUp(self):
@@ -302,6 +404,11 @@ class LocalReview(unittest.TestCase):
         self.assertIn("未取得原件", (self.root / "index.html").read_text(encoding="utf-8"))
         check = bundle.verify(self.root, fixture=self.step, source=self.source)
         self.assertTrue(check["recomputed"] and check["model_checked"])
+        self.assertEqual(check["brief_zh"], r["brief_zh"])
+        self.assertEqual(check["support_request_count"], len(check["support_requests"]))
+        self.assertEqual(
+            check["carriers"], check["direct_pattern_count"] + check["support_request_count"]
+        )
         self.assertEqual(check["state"], "unknown")
         self.assertFalse(check["placement_allowed"])
 

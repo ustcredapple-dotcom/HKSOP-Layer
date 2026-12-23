@@ -36,6 +36,8 @@ hksop verify review --input outputs.hksop.json --frame frame.step
 
 ## 读取结果
 
+`bench` 和 `verify` 的命令行及 Python 返回值先列 `brief_zh` 和各项计数，随后保留逐站列表。汇报时使用本次复验的完整计数。`carriers` 是载板数，等于 `direct_pattern_count` 与 `support_request_count` 之和。直装孔位仍须复核承载和定位。光学工位按标准件、原件待核、已回填待核、光学缺件四类分别计数。`requested` 表示所有工单，`acknowledged` 表示回执，`returned_count` 仅表示已回填的模型数。两次命令都按板号、工位、回执和真实模型校对。原始 `review.json` 中保留完整数组，既有 `/1` 包兼容复验。
+
 先打开 `index.html`，可直接进入 `view.html`。选光路、波长、回填件、抽装路径或待定支撑，切换原始机架和透视高亮。缺件位置不计入 STEP。若原机架某面不能生成显示网格，登记失败面并显示原轮廓。原件表面严格检查，只有零面积退化面可在登记后省略显示。网格不参与几何判定。
 
 | 路径 | 内容 |

@@ -135,6 +135,89 @@ def summary(report):
     )
 
 
+def readout(data):
+    """Cross-check disjoint station outcomes before displaying short scalar totals.
+
+    The review format, its full ID lists and its file fingerprints remain unchanged.
+    A support request is a station. A carrier itself is a separate CAD instance.
+    """
+    s = data["summary"]
+    ledger = data["handoff"]
+    assemblies = data["assembly"]
+    inventory = data["inventory"]
+    interfaces = data["interfaces"]
+    requests = set(s["support_requests"])
+    missing = set(s["missing_optics"])
+    standard = set(ledger["standard"])
+    returned = set(s["returned"])
+    direct = {
+        k
+        for k, v in interfaces.items()
+        if not v["job"] and (v["proposal"] or {}).get("direct_pattern")
+    }
+    held = {k for k, v in inventory.items() if v["state"] == "stock_under_review"}
+    original = {k for k, v in inventory.items() if v.get("asset")}
+    components = {
+        k.removeprefix("Station/") for k in assemblies["instances"] if k.startswith("Station/")
+    }
+    carriers = {k.removeprefix("Board/") for k in assemblies["instances"] if k.startswith("Board/")}
+    core.check(
+        carriers == interfaces.keys()
+        and s["carriers"] == len(carriers) == len(direct) + len(requests)
+        and {v["job"] for k, v in interfaces.items() if k not in direct} == requests
+        and len(requests) == len(s["support_requests"]),
+        "Carrier count, mounting pattern or support requests disagree",
+    )
+    groups = (standard, held, returned, missing, requests)
+    core.check(
+        set.union(*groups) == inventory.keys()
+        and sum(map(len, groups)) == len(inventory) == s["stations"]
+        and standard == {k for k, v in inventory.items() if v["state"] == "stock_pose"}
+        and returned == {k for k, v in inventory.items() if v["state"] == "review_blocked"}
+        and len(returned) == len(s["returned"])
+        and len(missing) == len(s["missing_optics"])
+        and standard | held == original
+        and len(original) == s["original_kit_instances"]
+        and components == original | returned
+        and set(assemblies["missing"]) == missing | requests
+        and len(components) + len(carriers) == s["step_instances"]
+        and len(components) + len(missing) == s["optical_stations"],
+        "Station outcomes disagree with the physical assembly",
+    )
+    core.check(
+        ledger["jobs"].keys() == held | returned | missing | requests
+        and len(ledger["jobs"]) == s["requested"] == s["acknowledged"] + len(s["undelivered"])
+        and s["standard"] == len(standard) == len(ledger["standard"])
+        and returned == {k for k, row in ledger["jobs"].items() if row["state"] == "review_blocked"}
+        and set(s["undelivered"])
+        == {k for k, row in ledger["jobs"].items() if row["state"] == "undelivered"},
+        "Creator receipt counts disagree with the station inventory",
+    )
+    line = (
+        f"{s['targets']} 个目标端口，{s['fields']} 个分量中 {len(s['misses'])} 项超差。"
+        f"{s['stations']} 个工位包含 {s['optical_stations']} 个光学工位和 {len(requests)} 张支撑工单。"
+        f"{len(carriers)} 块载板中 {len(direct)} 块有直装孔位候选，另 {len(requests)} 块需支撑或转接。"
+        f"光学工位中 {len(standard)} 个直接采用标准件，{len(held)} 个原件待核，"
+        f"{len(returned)} 件已回填待核，{len(missing)} 个光学缺件。"
+        f"收到 Creator 回执 {s['acknowledged']}/{s['requested']}，未送达 {len(s['undelivered'])}。"
+        f"{s['input_arms']} 条输入臂，{s['independent_taps']} 路独立取样，"
+        f"{s['beams']} 段光束，{s['unrelated_crossings']} 处异路交叉，"
+        f"{s['tube_contacts']} 对光束接触，{s['pairs_intersecting']} 对组件间相交，"
+        f"{s['pairs_indeterminate']} 对组件关系未决。安装和制造均未放行。"
+    )
+    return dict(
+        brief_zh=line,
+        miss_count=len(s["misses"]),
+        support_request_count=len(requests),
+        direct_pattern_count=len(direct),
+        stock_under_review_count=len(held),
+        returned_count=len(returned),
+        missing_optics_count=len(missing),
+        undelivered_count=len(s["undelivered"]),
+        **s,
+    )
+
+
 class Review:
     def __init__(self, folder, replay, progress=None):
         self.root = folder
@@ -292,6 +375,7 @@ class Review:
         )
         counts = summary(data)
         data["summary"] = counts
+        status = readout(data)
         encoded = delivery._encode(data)
         self.save("review.json", encoded)
         data = core.loads(encoded.decode("utf-8"))
@@ -299,7 +383,7 @@ class Review:
         self.save("index.html", report.page(data, machine))
         only(self.root, files if self.replay else files - {"manifest.json"})
         self.manifest()
-        return counts
+        return status
 
     def manifest(self):
         for folder in ("steering", "trace", "checked", "model"):
@@ -342,8 +426,8 @@ def build(source, fixture, folder, *, progress=None):
             raise FileExistsError(root)
         stage.rename(root)
     return dict(
-        **counts,
         verified=False,
+        **counts,
         scope="Proposal with forward replays and STEP readback. Run verify on this folder for an independent rebuild. No hardware approval.",
     )
 
@@ -359,9 +443,9 @@ def verify(folder, *, source=None, fixture=None, progress=None):
             )
     counts = Review(root, True, progress).process()
     return dict(
-        **counts,
         verified=True,
         model_checked=True,
         recomputed=True,
+        **counts,
         scope="Reproduction of the optical, mechanical, handoff and display records only. See misses and unresolved geometry.",
     )
