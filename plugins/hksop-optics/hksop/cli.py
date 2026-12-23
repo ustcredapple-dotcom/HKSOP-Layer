@@ -4,11 +4,12 @@ import argparse
 import sys
 from importlib.resources import files
 from pathlib import Path
+from uuid import uuid4
 
 from hksop import __version__, services
 from hksop.delivery import issue, verify
-from hksop.realization import mounts, pipeline, session
-from hksop.storage import library
+from hksop.realization import mounts, pipeline, render, session
+from hksop.storage import library, local
 from hksop.tools import EXAMPLES, TOOLS, decode, describe, encode, run
 
 
@@ -26,6 +27,11 @@ def main(argv=None) -> int:
     physical.add_argument("--bundle", type=Path, required=True, help="New evidence directory")
     check = actions.add_parser("verify", help="Recompute and compare a review bundle")
     check.add_argument("folder", type=Path)
+    check.add_argument(
+        "--model",
+        type=Path,
+        help="Also regenerate and measure the accompanying assemble --render directory",
+    )
     for name in ("audit-library", "attach-library"):
         actions.add_parser(
             name,
@@ -42,6 +48,12 @@ def main(argv=None) -> int:
         source = cmd.add_mutually_exclusive_group()
         source.add_argument("input", nargs="?", help="UTF-8 JSON file (stdin by default)")
         source.add_argument("--example", choices=tuple(EXAMPLES))
+        if name == "assemble":
+            cmd.add_argument(
+                "--render",
+                type=Path,
+                help="Write the reconciled original STEP and an offline 3D viewer to a fresh directory",
+            )
         if name == "layout":
             export = cmd.add_mutually_exclusive_group()
             export.add_argument(
@@ -57,7 +69,7 @@ def main(argv=None) -> int:
             cmd.add_argument(
                 "--auto-adjust",
                 action="store_true",
-                help="Detect differences from the nominal mounting datum",
+                help="Compatibility flag. Physical layouts always check all stations",
             )
         if name in ("layout", "module_layout"):
             cmd.add_argument(
@@ -100,8 +112,18 @@ def main(argv=None) -> int:
                 else sys.stdin.buffer.read()
             )
             result = services.dispatch(args.action, decode(raw or b"{}"))
+            if getattr(result.get("assembly"), "artifacts", None):
+                folder = local.home() / "reviews" / uuid4().hex
+                issue(folder, "assemble", result["assembly_request"], result["assembly"])
+                result["review_bundle"] = str(folder)
         elif args.action == "verify":
-            result = verify(args.folder, run)
+            result = verify(
+                args.folder,
+                run,
+                inspect_model=(lambda req, r: render.verify(req, r, args.model))
+                if args.model
+                else None,
+            )
         else:
             if args.example:
                 example = run("example", {"name": args.example})
@@ -122,17 +144,33 @@ def main(argv=None) -> int:
             if args.action == "layout" and args.auto_adjust:
                 request.setdefault("adjustments", {}).setdefault("*", {})
             result = run(args.action, request)
+            # Save the whole queue before optional CAD export. Even an empty
+            # scene, missing CAD kernel or bad target folder must not lose it.
+            exported = None
+            if args.bundle:
+                exported = issue(args.bundle, args.action, request, result)
+            elif getattr(result, "artifacts", None):
+                folder = local.home() / "reviews" / uuid4().hex
+                issue(folder, args.action, request, result)
+                result["review_bundle"] = str(folder)
             assembly = None
             if args.action == "layout" and args.assembly:
                 assembly = mounts.build(request, result, args.module, args.assembly)
             if args.action == "layout" and args.review_assembly:
-                assembly = mounts.build_review(request, result, args.module, args.review_assembly)
-            if args.bundle:
-                result = issue(args.bundle, args.action, request, result)
+                folders = None if result.get("handoff", {}).get("returned") else args.module
+                assembly = mounts.build_review(request, result, folders, args.review_assembly)
+            if args.action == "assemble" and args.render:
+                assembly = render.build(request, result, args.render)
+            if exported is not None:
+                result = exported
             if assembly is not None:
                 result["assembly"] = assembly
         sys.stdout.buffer.write((encode(result) + "\n").encode())
-        return int(args.action == "realize" and result["state"] != "pass")
-    except (OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
+        incomplete = isinstance(result, dict) and (
+            result.get("handoff_state") == "incomplete"
+            or result.get("handoff", {}).get("state") == "incomplete"
+        )
+        return int(incomplete or (args.action == "realize" and result["state"] != "pass"))
+    except (ImportError, OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
         print(encode({"state": "invalid", "reason": str(exc)}), file=sys.stderr)
         return 2

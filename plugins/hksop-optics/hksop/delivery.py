@@ -14,12 +14,15 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from hksop.design.layout import svg
+from hksop import handoff
+from hksop.design import adjustments, modules, synthesis
+from hksop.design.layout import layout, svg
 from hksop.drawing import logic
 from hksop.engine.pipeline import plain
 from hksop.language import core
 
 FORMAT = "HKSOP-Delivery/1"
+PHYSICAL = "HKSOP-Delivery/2"
 _BASE = {"request.json", "result.json", "manifest.json"}
 _MODULE = _BASE | {"board.svg"}
 _EARLY_PROPOSAL = _BASE | {"board.svg", "bom.csv"}
@@ -68,14 +71,16 @@ def _bom(parts):
     return stream.getvalue().encode("utf-8-sig")
 
 
-def _manifest(action, files):
+def _manifest(action, files, edition=None):
+    if edition is None:
+        edition = PHYSICAL if any(handoff.artifact(k) for k in files) else FORMAT
     core.check(
         isinstance(action, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", action),
         "invalid action name",
     )
     return _encode(
         {
-            "format": FORMAT,
+            "format": edition,
             "action": action,
             "manufacturing_released": False,
             "files": {name: sha256(data).hexdigest() for name, data in files.items()},
@@ -106,7 +111,17 @@ def render(action: str, request: dict, result: dict) -> dict[str, bytes]:
         files["board.svg"] = svg(result).encode("utf-8")
     if action == "module_layout" and result.get("layout"):
         files["board.svg"] = svg(plain(core.loads(core.dumps(result["layout"])))).encode("utf-8")
-    files["manifest.json"] = _manifest(action, files)
+    edition = FORMAT
+    if isinstance(result, dict) and "handoff" in result:
+        edition = PHYSICAL
+        models = getattr(result, "artifacts", {})
+        core.check(
+            bool(models) == bool(result["handoff"]["requested"])
+            and all(handoff.artifact(name) for name in models),
+            "Missing Creator artifacts",
+        )
+        files.update(models)
+    files["manifest.json"] = _manifest(action, files, edition)
     return files
 
 
@@ -125,7 +140,19 @@ def issue(folder, action, request, result) -> dict:
         if root.exists() or root.is_symlink():
             raise FileExistsError(root)
         bundle.rename(root)
+    status = {}
+    if isinstance(result, dict) and "handoff" in result:
+        ledger = result["handoff"]
+        status = dict(
+            design_state=result.get("state"),
+            handoff_state=ledger["state"],
+            requested=ledger["requested"],
+            acknowledged=ledger["acknowledged"],
+            returned=ledger["returned"],
+            unresolved=ledger["unresolved"],
+        )
     return dict(
+        **status,
         state="pass",
         action=action,
         files=sorted(files),
@@ -139,7 +166,10 @@ def _snapshot(root):
     """Read a fixed, flat set of regular files. Never open a path from the manifest."""
     core.check(not root.is_symlink() and root.is_dir(), "expected a regular bundle directory")
     names = {item.name for item in root.iterdir()}
-    core.check(names in (_BASE, _PROPOSAL, _EARLY_PROPOSAL, _MODULE), "unexpected bundle file set")
+    plain_names = {name for name in names if not handoff.artifact(name)}
+    core.check(
+        plain_names in (_BASE, _PROPOSAL, _EARLY_PROPOSAL, _MODULE), "unexpected bundle file set"
+    )
     files = {}
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     for name in sorted(names):
@@ -152,7 +182,7 @@ def _snapshot(root):
     return files
 
 
-def verify(folder, run) -> dict:
+def verify(folder, run, *, inspect_model=None) -> dict:
     """Verify checksums, execute the recorded request, then compare every rendered byte."""
     try:
         files = _snapshot(Path(folder))
@@ -162,18 +192,45 @@ def verify(folder, run) -> dict:
     meta = core.loads(raw.decode("utf-8"))
     core.keys(meta, "format action files manufacturing_released")
     action = meta["action"]
-    core.check(raw == _manifest(action, files), "invalid manifest or changed bundle files")
+    edition = meta["format"]
+    core.check(
+        edition in (FORMAT, PHYSICAL) and raw == _manifest(action, files, edition),
+        "invalid manifest or changed bundle files",
+    )
     request = core.loads(files["request.json"].decode("utf-8"))
     core.check(isinstance(request, dict), "expected a request object")
-    # The callback receives only the action and request, never any cached answer.
-    fresh = run(action, request)
+    # Only read frozen STEP pairs and requests. No result.json goes into a solver.
+    archived = False
+    if edition == PHYSICAL:
+        core.check(
+            action in ("layout", "module_layout", "assemble", "propose"), "Not a station action"
+        )
+        frozen = {k: v for k, v in files.items() if handoff.artifact(k)}
+        fresh = run(action, request, frozen=frozen)
+        core.check("handoff" in fresh, "Missing station inventory")
+    elif action == "layout":
+        archived = True
+        try:
+            fresh = adjustments.run(request, layout)
+        except core.Unknown as exc:
+            fresh = dict(state="unknown", reason=str(exc), manufacturing_released=False)
+    elif action == "propose":
+        fresh = run(action, request)
+        if "handoff" in fresh:
+            fresh = synthesis.propose(request)
+        archived = bool(fresh.get("design") and fresh.get("placement") != "pass")
+    elif action == "module_layout":
+        fresh = modules.select(request)
+        archived = fresh.get("state") != "pass"
+    else:
+        fresh = run(action, request)
     expected = render(action, request, fresh)
     files["manifest.json"] = raw
     legacy = {
         ("layout", frozenset(_BASE)): "board.svg",
         ("propose", frozenset(_EARLY_PROPOSAL)): "logic.svg",
     }
-    extra = legacy.get((action, frozenset(files)))
+    extra = legacy.get((action, frozenset(k for k in files if not handoff.artifact(k))))
     if extra in expected and not (action == "layout" and "placement" in request):
         del expected[extra]
         expected["manifest.json"] = _manifest(
@@ -182,7 +239,23 @@ def verify(folder, run) -> dict:
     core.check(files.keys() == expected.keys(), "replay produced a different file set")
     for name, content in expected.items():
         core.check(files[name] == content, "replay differs in " + name)
+    extra_info = {"model_checked": False}
+    if inspect_model is not None:
+        core.check(
+            action == "assemble" and edition == PHYSICAL, "Expected an assembly review bundle"
+        )
+        extra_info.update(model=inspect_model(request, fresh), model_checked=True)
+    if archived:
+        extra_info.update(archived=True, physical_inventory_checked=False)
+    if edition == PHYSICAL:
+        ledger = fresh["handoff"]
+        extra_info.update(
+            physical_inventory_checked=True,
+            handoff_state=ledger["state"],
+            unresolved=ledger["unresolved"],
+        )
     return dict(
+        **extra_info,
         state="pass",
         action=action,
         files=sorted(files),

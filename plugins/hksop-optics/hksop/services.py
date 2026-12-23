@@ -1,5 +1,6 @@
 """Account-scoped agent actions, kept out of the deterministic design/replay registry."""
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -194,7 +195,7 @@ def _place_mirror(r):
         "translational_axis allow_reindex allow_reverse mandatory_continuous_axes live "
         "base top height_mm stack_mm accuracy nominal_axis_mm allowed_height_deviation_mm "
         "min_height_mm angular_tol_deg port_tol_mm center_tol_mm frame other_axes preset "
-        "medium_index power_model radial_guard_mm gaussian_multiplier",
+        "medium_index power_model radial_guard_mm gaussian_multiplier beam_radius_mm diameter_mm",
     )
     optics = reflection.solve(r["Vin"], r["Vout"], c)
     result = dict(
@@ -426,11 +427,78 @@ def describe():
     ]
 
 
+def _station_request(action, request, result):
+    """Turn an exhausted single-station search into an ordinary assembly request."""
+    key = request.get("id") or ("mirror" if action == "place_mirror" else "preset")
+    station = dict(kind="preset", intent=request, reason="No eligible standard mechanism")
+    data = dict(stations={key: station}, beams=[])
+    if action != "place_mirror":
+        return data
+    station["kind"] = "mirror"
+    c = request["C"]
+    if len(c["board_mm"]) != 3:
+        return data
+    p, u = request["Vin"]["p_mm"], request["Vin"]["dir"]
+    q, v = request["Vout"]["p_mm"], request["Vout"]["dir"]
+    dot = sum(float(x) * float(y) for x, y in zip(u, v, strict=True))
+    # Solve p+t*u=q-s*v. Skew, parallel and behind-port intersections
+    # are incomplete engineering demands, never inferred mirror locations.
+    if abs(dot) >= 1 - 1e-12:
+        return data
+    delta = [float(b - a) for a, b in zip(p, q, strict=True)]
+    a, b = [sum(float(x) * y for x, y in zip(axis, delta, strict=True)) for axis in (u, v)]
+    t, s = (a - dot * b) / (1 - dot * dot), (b - dot * a) / (1 - dot * dot)
+    pt = [float(x) + t * float(y) for x, y in zip(p, u, strict=True)]
+    if (
+        min(t, s) <= 0
+        or math.dist(pt, [float(x) - s * float(y) for x, y in zip(q, v, strict=True)]) > 1e-6
+    ):
+        return data
+    if c.get("thread", "M6") != "M6":
+        return data
+    origin = c["edge_to_first_hole_mm"]
+    if isinstance(origin, list):
+        return data
+    if any(
+        abs(
+            (float(span) - 2 * float(origin)) / float(c["pitch_mm"])
+            - round((float(span) - 2 * float(origin)) / float(c["pitch_mm"]))
+        )
+        > 1e-8
+        for span in c["board_mm"][:2]
+    ):
+        return data
+    station.update(center_mm=pt, board="Board", motorized=int(bool(c.get("live"))))
+    if "diameter_mm" in c:
+        station["diameter_mm"] = c["diameter_mm"]
+    first, last = key + "_I", key + "_O"
+    return dict(
+        data,
+        boards={
+            "Board": dict(
+                size_mm=c["board_mm"],
+                pitch_mm=c["pitch_mm"],
+                origin_mm=[origin, origin],
+                hole_diameter_mm=6,
+                occupied_holes_mm=c.get("occupied_holes_mm", []),
+            )
+        },
+        ports={first: p, last: q},
+        beam_radius_mm=c.get("beam_radius_mm", 0),
+        beams=[{"from": first, "to": key}, {"from": key, "to": last}],
+    )
+
+
 def dispatch(action, request):
     if action not in ACTIONS:
         return tools.run(action, request)
     try:
-        return ACTIONS[action].call(request)
+        result = ACTIONS[action].call(request)
+        if action in ("place_mirror", "adjustment") and result["state"] != "candidate":
+            req = _station_request(action, request, result)
+            assembly = tools.run("assemble", req)
+            result.update(handoff=assembly["handoff"], assembly=assembly, assembly_request=req)
+        return result
     except OSError as exc:
         raise ValueError(f"Local storage unavailable ({type(exc).__name__})") from exc
     except (

@@ -1,0 +1,34 @@
+{
+  "boards": {
+    "Bench": {
+      "size_mm": [300, 250, 12],
+      "pitch_mm": 12.5,
+      "origin_mm": [12.5, 12.5],
+      "hole_diameter_mm": 6,
+      "world_mm": [450, 200, 25],
+      "yaw_deg": 90
+    }
+  },
+  "ports": {
+    "I": [218.933982822, 239.683982822, 112.5],
+    "O": [233.195800979, 422.8898019937, 107.8696662674]
+  },
+  "stations": {
+    "Fold": {
+      "kind": "mirror",
+      "board": "Bench",
+      "anchor_mm": [150,125],
+      "center_mm": [325,345.75,112.5],
+      "diameter_mm": 25.4
+    },
+    "Detector": {
+      "kind": "camera",
+      "center_mm": [190, 425, 100]
+    }
+  },
+  "beam_radius_mm": 1.5,
+  "beams": [
+    {"from": "I", "to": "Fold"},
+    {"from": "Fold", "to": "O"}
+  ]
+}

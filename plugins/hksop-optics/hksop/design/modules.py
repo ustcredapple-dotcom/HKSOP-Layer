@@ -184,7 +184,7 @@ def select(request):
     """Try a fixed finite list. A geometric or transfer mismatch rejects one candidate."""
     core.keys(request, "document modules placement")
     candidates = request["modules"]
-    core.check(isinstance(candidates, list) and candidates, "Supply at least one module")
+    core.check(isinstance(candidates, list), "Supply a list of modules")
     placement = request["placement"]
     core.keys(placement, "board_mm height_mm ports", "grid_mm motorized gap_mm margin_mm obstacles")
     core.check(

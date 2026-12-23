@@ -16,7 +16,7 @@ English · [简体中文](README.zh-CN.md)
 
 Give an agent the input beam, target outputs and constraints. It proposes optical graphs. HKSOP computes their behavior, searches for shared settings, checks the layout and returns evidence the agent can use to revise the design.
 
-Use `hksop layout docs/examples/original-controls.json --bundle before` to reserve an adjustable station. [Build and return a review](docs/adjustable-modules.zh-CN.md) explains how Creator reads the original LX7, AI21 and L50 STEP files, checks the resulting pose and returns it to the same board. A held model stays pending.
+**Physical builds use one station inventory.** Layer keeps compatible kits and automatically sends every gap to the pinned local Creator. It reads the original LX7, AI21 and L50 models back at their station coordinates. For a complete machine run `hksop assemble docs/examples/assembly.json --bundle checked --render model` then `hksop verify checked --model model`. See the [input format and review states](docs/assembly.zh-CN.md) and [single-board example](docs/adjustable-modules.zh-CN.md). Review models stay on hold.
 
 ![Ideal 399 nm fiber fan-out with three independent power controls](docs/optical-path.svg)
 

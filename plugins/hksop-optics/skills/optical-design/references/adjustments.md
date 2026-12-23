@@ -2,10 +2,10 @@
 
 ## Return adjustable stations
 
-1. Keep compatible standard kits. For residuals use `layout` with `adjustments: {"*":{}}`. Preserve the board, rays, heights, beam radii and reference normals. Keep incomplete wishes visible. A translated station and a rotated station must use compatible physical interfaces.
+1. Keep compatible standard kits. Physical layouts check every station by default. Preserve the rays, heights, radii, grid and original reference normals. State explicit axes and reserves only where required.
 2. Inspect `kept_standard`, `wishes`, `mounts` and `hksop-library mount-blocks`. Use only registered original STEP records. Do not draw substitute blocks. Check the LX7 one-axis travel, mounting orientation and neighboring post holes, AI21 clock and local reading, L50 pivot, stroke and cumulative height. Treat missing data as unknown.
-3. With the original Library attached, pass the unedited result to `hksop-creator create-customize before/result.json M --station M`. Run `hksop-creator verify M` and `hksop-library read M`. Check the individual occurrence sources, interference pairs, center and output. The files are `review.step` and `review.json`.
-4. Return a review via `hksop layout original.json --module M --review-assembly board --bundle returned` using the original options. Repeat `--module` for multiple stations. Check actual board holes, mirror position, residuals, collisions and holds. A reproducible model remains blocked where the hardware is held. Never promote it to an installation. See [the board example](https://github.com/ustcredapple-dotcom/HKSOP-Layer/blob/main/docs/adjustable-modules.zh-CN.md).
+3. With the original Library attached, run `hksop layout original.json --bundle checked`. Creator builds and measures every supported combination. Check requested and acknowledged counts and keep open design tasks visible. Add `--review-assembly board` for a fully modeled single board.
+4. For an entire system, reconcile stock and all other stations with `assemble`, including every visit to shared hardware. Check `registration.json` against the final scene. Returned geometry can still be blocked. See [assembly review](https://github.com/ustcredapple-dotcom/HKSOP-Layer/blob/main/docs/assembly.zh-CN.md).
 
 ## AI21 and L50 mechanical presets
 

@@ -21,6 +21,10 @@ SCOPE = (
 )
 
 
+class Underdetermined(ValueError):
+    """Valid station intent without enough geometric information for placement."""
+
+
 def _fields(obj, required, optional=""):
     if not isinstance(obj, dict):
         raise ValueError("expected an object")
@@ -397,7 +401,7 @@ def layout(spec, *, prepare=None):
             break
         reachable.update(new)
     if len(reachable) != len(table):
-        raise ValueError("each component needs an anchor or a finite position domain")
+        raise Underdetermined("each component needs an anchor or a finite position domain")
 
     tried, sampled, issues = 0, False, []
 

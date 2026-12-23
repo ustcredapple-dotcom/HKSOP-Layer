@@ -5,13 +5,10 @@ from dataclasses import dataclass
 from fractions import Fraction
 from importlib.resources import files
 
-from hksop.design import adjustments as mount_design
-from hksop.design import modules
+from hksop.design import physical
 from hksop.design.align import align
 from hksop.design.document import Design
-from hksop.design.layout import layout
 from hksop.design.search import search
-from hksop.design.synthesis import propose
 from hksop.drawing import logic
 from hksop.engine import coupling, joint, sizing
 from hksop.engine.analysis import diagnose, solve_checked
@@ -20,6 +17,7 @@ from hksop.engine.point import evaluate
 from hksop.engine.tuning import tune
 from hksop.language import core
 from hksop.library import adjustments, catalog, kits, models, supports
+from hksop.realization import inventory
 
 
 # Every port is declared once. The same contract is checked for non-MCP callers.
@@ -40,7 +38,7 @@ class Tool:
             "additionalProperties": False,
         }
 
-    def call(self, request: dict) -> dict:
+    def call(self, request: dict, *, frozen=None) -> dict:
         core.keys(request, self.required, self.optional)
         for key, value in request.items():
             spec = PARAMS[key]
@@ -55,6 +53,8 @@ class Tool:
                     all(type(v) in TYPES[spec["items"]["type"]] for v in value),
                     f"invalid item in {key}",
                 )
+        if frozen is not None:
+            return self.handler(request, frozen=frozen)
         return self.handler(request)
 
 
@@ -76,9 +76,16 @@ def array(kind, description):
 
 
 PARAMS = {
+    "boards": field("object", "Board IDs, world origins, yaw angles and local hole grids."),
+    "stations": field(
+        "object", "All physical stations, including unresolved devices and return paths."
+    ),
+    "beams": array("object", "World-space segments from/to stations or named reference ports."),
+    "ports": field("object", "Only reference ports without hardware, mapped to world XYZ mm."),
+    "beam_radius_mm": field("number", "Positive radius for segments without a local envelope."),
     "adjustments": field(
         "object",
-        'Station ID to axes, reserve, blocks, stock_only or live. Use {"*":{}} to check all stations. Read wishes and mounts. Try example adjustable.',
+        "Station ID to axes, reserve, blocks, stock_only or live. All stations are checked automatically. Read wishes and mounts. Try example adjustable.",
     ),
     "port_heights_mm": field(
         "object", "Boundary port heights in the same board frame for spatial reflection."
@@ -484,17 +491,23 @@ TOOLS = {
         "expected_rev",
         _edit("rollback"),
     ),
+    "assemble": Tool(
+        "Reconcile all stations of a physical assembly before rendering. Include unbound and nonstandard devices. Local Creator returns held STEP models at original target stations.",
+        "stations beams",
+        "boards ports beam_radius_mm",
+        inventory.assemble,
+    ),
     "layout": Tool(
-        "Check corridors and registered kit poses. Use adjustments to keep valid standard kits and request actual Library controls. Return Creator reviews through modules. Blocked models stay pending. Try example adjustable. Enforce optional placement.stations.<id>.motorized (1 or 0) against actuation. Review mirror incidence_deg and optical limits separately.",
+        "Check corridors and registered kit poses. All gaps go to local Creator automatically. Use assemble for the complete physical system. Blocked models stay pending. Try example adjustable. Enforce optional placement.stations.<id>.motorized (1 or 0) against actuation. Review mirror incidence_deg and optical limits separately.",
         "board_mm nodes edges",
         "gap_mm margin_mm step_mm budget distances placement adjustments port_heights_mm modules",
-        lambda request: mount_design.run(request, layout),
+        physical.place,
     ),
     "module_layout": Tool(
         "Match a matrix or single unknown intent and place a module. Set placement.motorized=1 for required motorized recovery or scans. Otherwise unspecified requests try non-motorized modules first.",
-        "document modules placement",
-        "",
-        modules.select,
+        "document placement",
+        "modules",
+        physical.module,
     ),
     "coupling_audit": Tool(
         "Check all terminal fiber heads together. Count shared axes once. Include PBS T and R offsets, head placement and locking uncertainty.",
@@ -506,7 +519,7 @@ TOOLS = {
         "Synthesize 2–32 passive fiber outputs. Optional ratio_scan replays named weights with fixed alignment. Report spatial and power independence separately.",
         "document requirements",
         "sku_order",
-        propose,
+        physical.propose,
     ),
     "align": Tool(
         "Synthesize a continuous steering layout without slots. Check minimum count and a retuning policy. Try coupling.",
@@ -523,13 +536,13 @@ TOOLS = {
 }
 
 
-def run(action: str, request: dict) -> dict:
+def run(action: str, request: dict, *, frozen=None) -> dict:
     """Execute the same input as the CLI. Malformed data fails, missing proofs return unknown."""
     if action not in TOOLS:
         raise ValueError(f"unknown operation {action!r}")
     try:
         data = core.loads(core.dumps(request))
-        result = TOOLS[action].call(data)
+        result = TOOLS[action].call(data, frozen=frozen)
         if action in ("trace", "diagnose", "solve") and (
             check := coupling.screen(data["document"])
         ):

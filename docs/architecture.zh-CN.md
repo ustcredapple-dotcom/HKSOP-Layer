@@ -13,7 +13,18 @@
 
 [Planner](https://github.com/ustcredapple-dotcom/HKSOP-Planner) 独立处理上游空间规划，给出台面和接口条件。已有明确边界时，直接从 Layer 开始。现有模块足够时，无需重新运行 Creator。
 
-依赖方向为 `Library → Language`、`Creator → Library + Language`、`Layer → Library + Language`。Creator 与 Layer 通过模块文件交接，Layer 调用已封装的模块，内部旋钮需要追查时沿原始图展开。
+Language 定义数学语义。Library 依赖 Language，提供器件、原件定义和交接合同。Creator 和 Layer 都使用这两库。安装 Layer 时装入固定版本的 Creator。Layer 通过本机进程和受检的 JSON、STEP 文件调用 Creator，两者不互相导入实现。
+
+## 整机必须逐站闭合
+
+搭建整套装置时，先按[工程规范](../plugins/hksop-optics/hksop/standards/engineering/assembly.md)拆分模块、核对光学目标，再把**所有实物工位**、参考端口、实际光段和各板世界变换写入同一份[整机工位表](assembly.zh-CN.md)。多板、外部底架和自行编写的三维脚本同样适用。不能把待制器件改成参考面来跳过交接。
+
+```sh
+hksop assemble machine.json --bundle checked --render model
+hksop verify checked --model model
+```
+
+`machine.json` 的字段见[可运行样例](examples/assembly.json)。先查 `checked/result.json` 的 `handoff` 和 `components`。每个缺口由 Layer 直接提交至 Creator，回执应和申请逐项一致。原件模型回填至原工位，模型可见与安装合格分别判定。总装读取 `model/assembly.step`、`model/registration.json` 和 `model/view.html`。另行渲染时保留返回对象及变换，并核对最终场景。局部 `layout`、单束追迹、示意图与回放成功只能说明各自的检查范围。
 
 ## 从库中选件，再解安装位置
 
@@ -36,7 +47,7 @@ hksop verify fiber-board
 
 ## 把余下的偏移交回 Creator
 
-用 `layout` 的 `adjustments` 保留需要预调的工位。Library 根据原器件定义选件。Creator 读取核验过的原件 STEP 生成评审模型和映射，Layer 在原锚点复核。原件缺失或不兼容的工位保留待解，已受阻模型禁止转为可安装。见[原件回装算例](adjustable-modules.zh-CN.md)。
+单板 `layout` 默认逐站检查并自动交接。用 `adjustments` 补充预留行程、指定原件或机械零位。显式指定部分工位不缩小检查范围。Creator 先组合登记的 LX7、AI21、L50，读回 STEP 和映射。Layer 重算锚点、目标和限制。见[自动回装算例](adjustable-modules.zh-CN.md)。
 
 ## 一个贯穿四库的例子
 
@@ -45,7 +56,7 @@ hksop verify fiber-board
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install '.[cad]' "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@9e5cf048732fb78ce2321bf39a9c43ba6931c903"
+python -m pip install '.[cad]'
 hksop-creator demo Pair625
 hksop-creator demo Pair750 --height 75
 hksop-library read Pair625 | hksop trace
@@ -65,7 +76,7 @@ hksop verify paired
 
 也可以提供 HKSOP/0.7 的单个 `unknown` 映射和端口目标。这种输入只要求目标可达。显式提供矩阵时，要求整张仿射映射相符。多模块和整机可用 `group` 递归封装；在 `module_layout` 中每个候选包作为一个完整器件参与筛选，显式给定 `placement.motorized` 时按该值筛选。省略时先试无电机候选，再试电动候选，各组内保持提交顺序，取首个通过当前检查的模块。先按[实验要求](../plugins/hksop-optics/hksop/standards/engineering/operation.md)检查两轮之间的漂移复准和逐次动作。具体工位在 `layout` 中用 `placement.stations.M.motorized` 约束，值为 1 或 0。模块标记只说明配置，不能证明某个轴可达或及时到位。现阶段没有用这条入口自动枚举任意整机拓扑。
 
-CLI 的 `--module` 只读本地目录并校验两份文件的绑定。MCP 和 Python API 的 `modules` 接受已读入的数据，不接收任意文件路径。回放包保存映射与 STEP 摘要，不复制 CAD。要复核外部 CAD，应再对原件运行 `hksop-creator verify`。实际光学面、全行程、光阑与装调须另验。
+外来封装由 CLI 的 `--module` 读取和校验。MCP 和 Python API 的 `modules` 接收已读取的数据。外来封装的原 STEP 需另行核验。自动交接产生的评审 STEP 与映射成对保存在回放包内。
 
 ## 一分多路的工程规范
 

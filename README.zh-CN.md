@@ -16,7 +16,7 @@
 
 给出输入光束、期望输出和约束，AI 提出候选光路。HKSOP 计算各支路的输出，求出同时满足目标的控制量，检查空间布局，再把失败原因和误差来源交给 AI 修改设计。
 
-遇到落孔后光心或角度对不上的工位，用 `hksop layout --example adjustable --bundle start` 试做。[从待制工位到原位回装](docs/adjustable-modules.zh-CN.md)演示两个工位分别制作、分批放回和整板 STEP 复核。
+**搭建整机时统一登记所有实物工位。** Layer 保留合用的标准件，自动把其余工位交给 Creator，优先用原 LX7、AI21、L50 组合，读回模型并放回原位。运行 `hksop assemble docs/examples/assembly.json --bundle checked --render model` 和 `hksop verify checked --model model`。见[整机交接及三维回填](docs/assembly.zh-CN.md)和[单板算例](docs/adjustable-modules.zh-CN.md)。受阻模型只供复核。
 
 ![399 nm 光纤一分三的理想模型，三个支路各有独立调功器件](docs/optical-path.svg)
 

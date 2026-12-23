@@ -150,7 +150,10 @@ class Results:
             result = self.get(args["id"])
             if not result.get("design") or "power_balance" not in result:
                 raise ValueError("expected a successful proposal")
-            content = render("propose", {}, result)[args["name"]]
+            # Draw only the cached proposal views. The full sealed CAD bundle
+            # lives separately in the session's read_artifact store.
+            view = {k: v for k, v in result.items() if k != "handoff"}
+            content = render("propose", {}, view)[args["name"]]
             return {
                 "name": args["name"],
                 "text": content.decode("utf-8-sig"),
@@ -158,7 +161,15 @@ class Results:
             }
         # Transport numbers are parsed exactly by the language codec, then
         # converted to portable JSON for clients with binary floating point.
-        data = json.loads(encode(services.dispatch(name, self.resolve(args))))
+        request = self.resolve(args)
+        result = services.dispatch(name, request)
+        data = json.loads(encode(result))
+        if isinstance(result, dict) and getattr(result.get("assembly"), "artifacts", None):
+            bundle = render("assemble", result["assembly_request"], result["assembly"])
+            data.update(bundle_id=self.bundles.store(bundle), files=sorted(bundle))
+        elif getattr(result, "artifacts", None):
+            bundle = render(name, request, result)
+            data.update(bundle_id=self.bundles.store(bundle), files=sorted(bundle))
         key = self.put(data)
         if len(self.entries[key]) <= PAGE:
             return {"result_id": key, "result": data}
@@ -214,7 +225,7 @@ class Server:
                 "protocolVersion": requested if requested in PROTOCOLS else PROTOCOLS[0],
                 "serverInfo": {"name": "hksop-optics", "version": __version__},
                 "capabilities": {"tools": {"listChanged": False}, "resources": {}},
-                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Use adjustment_map to resolve unloaded mechanical angles and heights. Never place a blocked preset. Start with hksop://standards/engineering/operation. Work back from delivered light. Leave sample response to the experiment. Bound missing optical targets. Separate shot changes from drift recovery. For precision alignment prefer remote recovery between runs. Hold the correction across shots. Require motorized=1 on the affected stations when necessary. Verify observability, timing, residual error, actual incidence and load. Read the application standards before placement. For fiber outputs run coupling_audit on the original candidate graph. Register both PBS exits and each receiver. Never use power rank as an alignment certificate. Use tune with double_pass for RF ranges and stage settings. Verify every projected clear diameter strictly exceeds 1.5 times the local 1/e² diameter. Use size_optics to screen all visits, then realize with complete mechanical candidates. Use realize in order: 01 graph, 02 verified kit projection on the breadboard, 03 3D assembly and verification. A proposal board.svg is only an envelope. Stop at any fail or unknown. Unknown is unproved. No tool releases manufacture.",
+                "instructions": "For each new design conversation start with interview. Ask the user the relevant questions during the first one or two conversations. Use feedback for answers and later changes, never for transcripts. Rank with recommend and freeze sku_order in propose. Consult components and adjustment for mechanical options. Use adjustment_map to resolve unloaded mechanical angles and heights. Never place a blocked preset. Reconcile all physical stations with assemble before rendering a complete instrument. Inspect the Creator replies and preserve the held review layer. Start with hksop://standards/engineering/operation. Work back from delivered light. Leave sample response to the experiment. Bound missing optical targets. Separate shot changes from drift recovery. For precision alignment prefer remote recovery between runs. Hold the correction across shots. Require motorized=1 on the affected stations when necessary. Verify observability, timing, residual error, actual incidence and load. Read the application standards before placement. For fiber outputs run coupling_audit on the original candidate graph. Register both PBS exits and each receiver. Never use power rank as an alignment certificate. Use tune with double_pass for RF ranges and stage settings. Verify every projected clear diameter strictly exceeds 1.5 times the local 1/e² diameter. Use size_optics to screen all visits, then realize with complete mechanical candidates. Use realize in order: 01 graph, 02 verified kit projection on the breadboard, 03 3D assembly and verification. A proposal board.svg is only an envelope. Stop at any fail or unknown. Unknown is unproved. No tool releases manufacture.",
             }
         elif method == "ping":
             result = {}

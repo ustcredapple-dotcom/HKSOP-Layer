@@ -60,6 +60,12 @@ def render(board, parts, beams, report) -> str:
             for b in beams
         ],
     }
+    if report.get("world"):
+        data["world"] = True
+        lower = [min(p["lo"][i] for p in data["parts"]) for i in range(3)]
+        upper = [max(p["lo"][i] + p["span"][i] for p in data["parts"]) for i in range(3)]
+        data["size"] = [round(b - a, 3) or b - a for a, b in zip(lower, upper, strict=True)]
+        data["missing"] = report.get("missing", {})
     if not data["parts"] or min(*data["size"], data["pitch"]) <= 0:
         raise ValueError("Expected a populated scene and positive board dimensions")
     if data["diameter"] < 0 or any(b[2] < 0 for b in data["beams"]):
@@ -121,6 +127,11 @@ nav button{flex-direction:column;gap:2px;font-size:12px;min-width:21%;padding:6p
 .zoom{bottom:92px;right:10px}#part{bottom:94px;left:12px;transform:none;max-width:calc(100% - 86px)}
 footer{padding:8px 12px max(8px,env(safe-area-inset-bottom));font-size:11px;justify-content:center}
 footer span:first-child{display:none}}
+#world{position:absolute;left:24px;top:81px;max-width:min(265px,38vw);font-size:12px;line-height:1.7}
+#world select{font:inherit;width:100%;padding:7px 8px;color:#14415b;border:1px solid #ccdce6;background:#fff;border-radius:5px}
+#world summary{cursor:pointer;font-weight:600;margin-top:6px}
+#world small{display:block;max-height:26vh;overflow:auto;font-size:11px;white-space:pre-line;padding:6px;background:#fffffff2;overflow-wrap:anywhere}
+@media(max-width:660px){#world{top:70px;left:12px}}
 </style></head>
 <body>
 <header>
@@ -137,6 +148,10 @@ footer span:first-child{display:none}}
 <g fill="#3866aa"><path stroke="#3866aa"/><text>Z</text></g>
 </svg>
 <div id="part" hidden></div>
+<aside id="world" hidden>
+<select id="focus" aria-label="Station"></select>
+<details id="open"><summary id="missing"></summary><small id="reasons"></small></details>
+</aside>
 <nav>
 <button id="iso" type="button"><svg viewBox="0 0 24 24"><path d="M12 2 22 7v10l-10 5-10-5V7ZM2 7l10 5 10-5M12 12v10"/></svg><span data-zh="轴测" data-en="Iso"></span></button>
 <button id="top" type="button"><svg viewBox="0 0 24 24"><path d="M3 4H21V20H3ZM8 4V20M3 10H21"/></svg><span data-zh="俯视" data-en="Top"></span></button>
@@ -165,6 +180,12 @@ function translate() {
   $('size').textContent = scene.size.join(' × ')+' mm';
   $('counts').textContent = english ? count+' parts · '+scene.beams.length+' beam segments'
                                   : count+' 个零件 · '+scene.beams.length+' 段光路';
+  if(scene.world){
+    $('size').textContent=(english?'Model bounds  ':'模型范围  ')+scene.size.join(' × ')+' mm';
+    $('counts').textContent=english?count+' instances · '+scene.beams.length+' segments':count+' 个装配对象 · '+scene.beams.length+' 段光路';
+    $('missing').textContent=english?'Missing models · '+Object.keys(scene.missing).length:'待建模工位 · '+Object.keys(scene.missing).length;
+    if($('focus').options.length)$('focus').options[0].text=english?'All stations':'全部工位';
+  }
   const labels={pass:['检查通过','Checks passed'], fail:['检查失败','Checks failed'], unknown:['待核实','Unverified']};
   $('state').className=scene.state;
   $('state').textContent=labels[scene.state][Number(english)];
@@ -273,7 +294,8 @@ async function start(){
   gl.disable(gl.DITHER);
   gl.uniform2f(u.boardSize,scene.size[0],scene.size[1]);
   gl.uniform4f(u.grid,...scene.origin,scene.pitch,scene.diameter/2);
-  const lower=[0,0,-scene.size[2]], upper=[scene.size[0],scene.size[1],0];
+  const lower=scene.world?[Infinity,Infinity,Infinity]:[0,0,-scene.size[2]];
+  const upper=scene.world?[-Infinity,-Infinity,-Infinity]:[scene.size[0],scene.size[1],0];
   function extend(p,r=0){
     p.forEach((x,i)=>{lower[i]=Math.min(lower[i],x-r);upper[i]=Math.max(upper[i],x+r)});
   }
@@ -286,9 +308,10 @@ async function start(){
   for(const [a,b,r] of scene.beams){extend(a,r);extend(b,r)}
   const paths=beamGeometry();
   const span=upper.map((v,i)=>v-lower[i]);
-  gl.uniform3fv(u.center,upper.map((v,i)=>(v+lower[i])/2));
+  const worldCenter=upper.map((v,i)=>(v+lower[i])/2);
+  gl.uniform3fv(u.center,worldCenter);
   gl.uniform1f(u.depth,Math.hypot(...span));
-  let yaw, pitch, zoom, dx, dy, fit, width, height, selected=-1, visible=true, frame=0;
+  let yaw, pitch, zoom, dx, dy, fit, width, height, selected=-1, visible=true, frame=0, focus=-1;
   const axes=[...$('axes').querySelectorAll('g')];
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
   function basis(){
@@ -303,6 +326,7 @@ async function start(){
     gl.uniform2f(u.scale,2*fit*zoom/width,2*fit*zoom/height);
     gl.uniform2f(u.pan,2*dx/width,-2*dy/height);
     scene.parts.forEach((p,i)=>{
+      if(focus>=0&&i!==focus)return;
       gl.bindBuffer(gl.ARRAY_BUFFER,p.buffer);
       gl.vertexAttribPointer(pos,3,gl.UNSIGNED_SHORT,true,0,0);
       gl.uniform3fv(u.lo,p.lo);gl.uniform3fv(u.span,p.span);
@@ -341,7 +365,8 @@ async function start(){
     width=canvas.clientWidth||1;height=canvas.clientHeight||1;
     canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
     const [x,y]=basis();
-    fit=Math.min(width*0.88/dot(x.map(Math.abs),span),height*0.68/dot(y.map(Math.abs),span));
+    const box=focus>=0?scene.parts[focus].span:span;
+    fit=Math.min(width*0.88/dot(x.map(Math.abs),box),height*(scene.world?0.82:0.68)/dot(y.map(Math.abs),box));
     update();
   }
   function preset(name){
@@ -374,7 +399,26 @@ async function start(){
     visible=on&&scene.beams.length>0;
     $('beams').setAttribute('aria-pressed',String(visible));update();
   }
-  function reset(){select(-1);showBeams(true);preset('iso')}
+  function isolate(i){
+    focus=i;select(-1);const p=scene.parts[i];
+    gl.uniform3fv(u.center,p?p.lo.map((a,j)=>a+p.span[j]/2):worldCenter);
+    $('focus').value=String(i);
+    showBeams(i<0);preset('iso');
+  }
+  if(scene.world){
+    $('world').hidden=false;
+    $('focus').add(new Option('全部工位','-1'));
+    const entries=scene.parts.map((p,i)=>({p,i})).filter(({p})=>p.title!=='board');
+    const chip={review_blocked:'🟠',stock_under_review:'🟡',stock_pose:'🔵'};
+    const order={review_blocked:0,stock_under_review:1,stock_pose:2};
+    entries.sort((a,b)=>order[a.p.title]-order[b.p.title]);
+    for(const {p,i} of entries)$('focus').add(new Option((chip[p.title]||'')+' '+p.station+' · '+p.label,String(i)));
+    $('focus').onchange=()=>isolate(Number($('focus').value));
+    $('open').hidden=!Object.keys(scene.missing).length;
+    $('reasons').textContent=Object.entries(scene.missing).map(([k,v])=>k+'  '+v).join('\n');
+    translate();
+  }
+  function reset(){isolate(-1)}
   $('beams').disabled=!scene.beams.length;
   $('beams').onclick=()=>showBeams(!visible);
   $('top').onclick=()=>preset('top');

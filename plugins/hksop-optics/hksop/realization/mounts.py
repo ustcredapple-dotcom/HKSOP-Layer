@@ -298,6 +298,18 @@ def build_review(request, result, folders, output):
     """Return held models to their board datums. Never promote a review to an installation."""
     from hksop.library import review
 
+    if not folders and result.get("handoff", {}).get("returned"):
+        with TemporaryDirectory() as tmp:
+            staged = []
+            for name in result["handoff"]["returned"]:
+                prefix = "review-" + mounts.fingerprint(result["wishes"][name])
+                station = Path(tmp) / prefix
+                station.mkdir()
+                for suffix, filename in ((".json", review.REPORT), (".step", review.STEP)):
+                    (station / filename).write_bytes(result.artifacts[prefix + suffix])
+                staged.append(station)
+            return build_review(request, result, staged, output)
+
     core.check(
         result.get("placement") and result.get("state") != "fail" and folders,
         "Resolve layout conflicts and return original reviews first",

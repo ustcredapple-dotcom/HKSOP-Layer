@@ -4,6 +4,7 @@ import math
 from copy import deepcopy
 from functools import partial
 
+from hksop.design.layout import Underdetermined
 from hksop.engine import board
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
@@ -55,7 +56,7 @@ def _infer(nodes, stations, edges):
         point = _intersection(nodes, name, edges)
         if point is None and name in stations:
             row = stations[name]
-            if "anchor_mm" in row and row["record"] != "custom":
+            if "anchor_mm" in row and row.get("record", "custom") != "custom":
                 try:
                     data = (
                         directory.lookup(row["record"])["entries"].get("kits", {}).get("layout", {})
@@ -90,7 +91,7 @@ def _point(nodes, key, height, heights):
     return [*xy, z]
 
 
-def _wish(src, nodes, name, options, digest):
+def _wish(src, nodes, name, options, digest, *, automatic=False):
     core.keys(options, "", "axes reserve blocks normal_az_deg live stock_only radius_mm")
     p = src["placement"]
     height = p.get("height_mm", core.loads("62.5"))
@@ -109,12 +110,19 @@ def _wish(src, nodes, name, options, digest):
         origin = board.vector(grid.get("origin_mm", [core.loads("12.5")] * 2), 2)
         pitch = board.number(grid.get("pitch_mm", core.loads("12.5")))
         core.check(pitch > 0, "Invalid grid pitch")
-        a, b = [x + pitch * round((y - x) / pitch) for x, y in zip(origin, ctr[:2], strict=True)]
+        phase = float(controls.PITCH) if automatic else 0
+        a, b = [
+            x + phase + pitch * round((y - x - phase) / pitch)
+            for x, y in zip(origin, ctr[:2], strict=True)
+        ]
     if reference == "custom":
         core.check(row.get("yaw_deg", 0) == 0, "Use an absolute normal azimuth for a new mount")
-        if "normal_az_deg" not in options:
+        if "normal_az_deg" in options:
+            angle = board.number(options["normal_az_deg"])
+        elif automatic and node["kind"] == "mirror":
+            angle = None
+        else:
             raise core.Unknown("A new custom mount requires its zero normal azimuth")
-        angle = board.number(options["normal_az_deg"])
     else:
         info = directory.lookup(reference)["entries"].get("kits", {})
         data = info.get("layout", {})
@@ -160,6 +168,17 @@ def _wish(src, nodes, name, options, digest):
             radii.append(board.number(e.get("radius_mm", 0)))
     if len(directions) != 2 or min(radii[1:]) <= 0:
         raise core.Unknown("Need both neighboring points and a positive beam radius at " + name)
+    if angle is None:
+        # A new review foot may choose a registered coarse clocking. Never
+        # rotate a catalog kit or override a caller's mechanical datum.
+        x, y, _ = (
+            float(b - a)
+            for a, b in zip(directions["incident"], directions["outgoing"], strict=True)
+        )
+        if math.hypot(x, y) < mounts.EPS:
+            raise core.Unknown("No horizontal datum for this mirror normal")
+        angle = 45 * round(math.degrees(math.atan2(y, x)) / 45)
+        options = dict(options, axes=sorted(set(options.get("axes", [])) | {"yaw"}))
     wish = mounts.exact(
         dict(
             format=mounts.WISH,
@@ -366,8 +385,10 @@ def _adjacent(result, details, request):
             )
 
 
-def run(request, layout, *, replay=False):
-    if not any(k in request for k in ("adjustments", "port_heights_mm", "modules")):
+def run(request, layout, *, replay=False, required=None):
+    if required is None and not any(
+        k in request for k in ("adjustments", "port_heights_mm", "modules")
+    ):
         return layout(request, prepare=board.prepare)
     args = deepcopy(request)
     candidates = args.pop("modules", [])
@@ -378,6 +399,8 @@ def run(request, layout, *, replay=False):
         isinstance(candidates, list) and isinstance(explicit, dict) and isinstance(heights, dict),
         "Bad mount request",
     )
+    if required is not None:
+        explicit.setdefault("*", {})
     if not explicit:
         core.check(not candidates and not heights, "Select the adjustable stations first")
         return layout(args, prepare=board.prepare)
@@ -390,10 +413,14 @@ def run(request, layout, *, replay=False):
     )
     detect = explicit.pop("*", None)
     automatic = set()
+    retained = set()
     if detect is not None:
         core.keys(detect, "", "stock_only reserve radius_mm")
         # Keep an unbound part visible. Never assume an arbitrary kit or normal.
         automatic = {n for n in nodes if n not in explicit and nodes[n]["kind"] != "port"}
+        if required is not None:
+            retained = automatic - required
+            automatic -= retained
         for key, option in explicit.items():
             merged = {**detect, **option}
             if "reserve" in detect:
@@ -451,15 +478,26 @@ def run(request, layout, *, replay=False):
     pending = {}
     details = {}
     bound = {}
-    unchanged = set()
+    unchanged = retained
     for name, options in sorted(explicit.items()):
         core.check(nodes[name]["kind"] != "port", "Cannot install at a reference port")
         try:
-            wish = _wish(inferred, nodes, name, options, digest)
+            wish = _wish(
+                inferred,
+                nodes,
+                name,
+                options,
+                digest,
+                automatic=required is not None and not replay,
+            )
             if not replay:
                 wish = _original(wish, inferred["placement"])
             plan = mounts.legacy_solve(wish) if replay else controls.solve(wish)
-            if name in automatic and _unchanged(inferred, nodes[name], name, options, plan):
+            if (
+                required is None
+                and name in automatic
+                and _unchanged(inferred, nodes[name], name, options, plan)
+            ):
                 core.check(name not in packages, "Unneeded custom mount at " + name)
                 unchanged.add(name)
                 continue
@@ -474,7 +512,11 @@ def run(request, layout, *, replay=False):
                 details[name]["review_returned"] = name in packages
         except core.Unknown as exc:
             core.check(name not in packages, "Missing datum for returned station " + name)
-            if name in automatic and _unchanged(inferred, nodes[name], name, options):
+            if (
+                required is None
+                and name in automatic
+                and _unchanged(inferred, nodes[name], name, options)
+            ):
                 unchanged.add(name)
                 continue
             related = [
@@ -510,7 +552,7 @@ def run(request, layout, *, replay=False):
             nodes[key].setdefault("size_mm", mounts.SIZE.copy())
     try:
         result = layout(args, prepare=partial(board.prepare, adjustable=bound))
-    except core.Unknown as exc:
+    except (core.Unknown, Underdetermined) as exc:
         result = dict(state="unknown", issues=[str(exc)], manufacturing_released=False)
     if pending and result.get("state") == "pass":
         result["state"] = "unknown"

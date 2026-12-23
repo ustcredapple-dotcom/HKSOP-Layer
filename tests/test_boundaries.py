@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "plugins" / "hksop-optics" / "hksop"
 LAYERS = {
     "language": set(),
+    "handoff": {"library", "language"},
     "drawing": {"language"},
     "cad": set(),
     "realization": {"drawing", "cad", "storage", "language", "library", "engine"},
@@ -27,12 +28,18 @@ LAYERS = {
 }
 # A package is not a blanket license to depend on every sibling.
 PEERS = {
+    "delivery": {"handoff"},
+    "tools": {"realization.inventory"},
+    "realization.inventory": {"realization.scene", "realization.geometry", "handoff"},
     "engine.sizing": {"engine.entrance"},
     "design.fanout": {"design.layout"},
     "drawing.preview": {"drawing.plan"},
     "realization.geometry": {"realization.scene"},
+    "realization.render": {"realization.geometry"},
     "realization.mounts": {"realization.geometry", "realization.scene"},
+    "realization.requirements": {"handoff", "realization.clearance", "realization.inventory"},
     "realization.pipeline": {
+        "realization.requirements",
         "realization.geometry",
         "realization.scene",
         "realization.binding",
@@ -71,6 +78,14 @@ PEERS = {
     },
     "engine.analysis": {"engine.point", "engine.pipeline", "engine.solver"},
     "design.modules": {"design.layout"},
+    "design.adjustments": {"design.layout"},
+    "design.physical": {
+        "design.layout",
+        "design.adjustments",
+        "design.modules",
+        "design.synthesis",
+        "handoff",
+    },
     "design.search": {"design.document"},
     "design.synthesis": {"design.fanout", "design.document", "design.layout"},
 }

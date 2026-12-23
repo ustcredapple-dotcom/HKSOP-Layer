@@ -56,6 +56,27 @@ class Bundles:
     def __init__(self):
         self.runs = OrderedDict()
 
+    def store(self, files):
+        """Store a host-rendered review, never a client-selected file name."""
+        while len(self.runs) >= 3:
+            self.runs.popitem(last=False)[1][0].cleanup()
+        tmp = TemporaryDirectory(prefix="hksop-")
+        try:
+            root = Path(tmp.name) / "run"
+            root.mkdir()
+            for name, raw in files.items():
+                core.check(
+                    name == Path(name).name and name not in ("", ".", ".."),
+                    "Invalid review filename",
+                )
+                (root / name).write_bytes(raw)
+        except BaseException:
+            tmp.cleanup()
+            raise
+        key = uuid4().hex
+        self.runs[key] = (tmp, frozenset(files))
+        return key
+
     def create(self, request):
         while len(self.runs) >= 3:
             self.runs.popitem(last=False)[1][0].cleanup()

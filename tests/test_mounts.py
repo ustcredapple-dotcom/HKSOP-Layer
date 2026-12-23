@@ -37,6 +37,15 @@ def nominal(wish):
 
 
 class Handoff(unittest.TestCase):
+    def test_archived_nominal_cannot_disable_current_inventory(self):
+        src = example()
+        old = nominal(run("layout", src)["wishes"]["M"])
+        current = tool_run("layout", dict(src, modules=[old]))
+        self.assertTrue(current["archived_nominal_replaced"])
+        self.assertEqual(current["handoff"]["unresolved"], ["M"])
+        self.assertEqual(current["handoff"]["acknowledged"], 1)
+        self.assertNotEqual(current["state"], "pass")
+
     def test_preserve_stock_when_it_recovers_the_beam(self):
         src = example("standard-mirror")
         original = run("layout", src)

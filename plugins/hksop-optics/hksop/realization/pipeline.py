@@ -10,7 +10,7 @@ from hksop.drawing import report as review
 from hksop.engine.pipeline import compile_case
 from hksop.engine.point import evaluate
 from hksop.language import core
-from hksop.realization import alternatives, binding, clearance, geometry, scene
+from hksop.realization import alternatives, binding, clearance, geometry, requirements, scene
 from hksop.storage import library
 
 STAGES = ("logic", "plan", "assembly")
@@ -313,6 +313,15 @@ def build(request, folder):
     else:
         stages = _run(req, folder, through, {})
     row = stages[-1]
+    extra = {}
+    if through != "logic":
+        station_review = requirements.reconcile(req, folder, stages)
+        if station_review is not None:
+            extra["handoff"] = station_review["handoff"]
+            if station_review["handoff"]["requested"]:
+                _save(folder, "station-review.json", station_review)
+                for name, raw in station_review.artifacts.items():
+                    (folder / name).write_bytes(raw)
 
     def info(path):
         with path.open("rb") as f:
@@ -321,8 +330,11 @@ def build(request, folder):
     files = {f.name: info(f) for f in sorted(folder.iterdir()) if f.is_file()}
     design_id = req["document"].get("id") if isinstance(req["document"], dict) else None
     report = dict(
+        **extra,
         format="HKSOP-Realization/1",
-        state=row["state"],
+        state=row["state"]
+        if row["state"] != "pass" or not extra.get("handoff", {}).get("requested")
+        else "unknown",
         through=through,
         design_id=design_id if isinstance(design_id, str) else "HKSOP",
         stages=stages,
