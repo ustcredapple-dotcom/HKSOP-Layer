@@ -6,6 +6,9 @@ import tempfile
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
+from unittest.mock import patch
+
+from hksop.library import review
 
 if find_spec("OCP") is not None:
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
@@ -61,6 +64,25 @@ class Geometry(unittest.TestCase):
         out = self.audit({"M.右": body})
         self.assertEqual(out["state"], "pass", out)
         self.assertEqual(out["readback"]["M.右"]["bounds_mm"], [1, 9, -1, 3, 11, 1])
+
+    def test_held_board_uses_both_orders_for_possible_intersections(self):
+        shapes = {"M/A": block(0, 0, 0), "M/B": block(1, 0, 0)}
+        cad.export(shapes, self.path)
+        for pair in [(0, 4), (4, 0)]:
+            with patch.object(cad, "_overlap", side_effect=pair):
+                out = cad.verify(
+                    shapes, self.path, [], intersection_issue=review.intersection_issue
+                )
+            self.assertEqual(out["counts"]["boolean_tests"], 2)
+            self.assertEqual(out["state"], "unknown")
+            self.assertFalse(out["issues"] or out["collisions"])
+            (contact,) = out["uncertain_contacts"]
+            self.assertEqual(contact["reason"], "order_dependent")
+            self.assertEqual((contact["forward_mm3"], contact["reverse_mm3"]), pair)
+        stable = cad.verify(shapes, self.path, [], intersection_issue=review.intersection_issue)
+        self.assertEqual(stable["state"], "fail")
+        self.assertAlmostEqual(stable["collisions"][0]["volume_mm3"], 4)
+        self.assertFalse(stable["uncertain_contacts"])
 
     def test_board_volume_and_holes(self):
         p = cad.board(self.spec)

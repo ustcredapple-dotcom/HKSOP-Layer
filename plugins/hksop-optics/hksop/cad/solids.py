@@ -459,7 +459,7 @@ def _overlap(a, b):
     return sum(abs(_properties(piece).Mass()) for piece in members(common.Shape()))
 
 
-def _audit(bodies, beams, report):
+def _audit(bodies, beams, report, intersection_issue=None):
     stats = report["counts"]
     stats["solid_pairs"] = math.comb(len(bodies), 2)
     stats["beam_solid_pairs"] = len(beams) * len(bodies)
@@ -470,11 +470,26 @@ def _audit(bodies, beams, report):
         if min(span) <= 0 or math.prod(span) <= _VOLUME_MM3:
             stats["box_separated_or_contact"] += 1
             continue
-        if stats["boolean_tests"] >= _MAX_EXACT:
+        if stats["boolean_tests"] + (2 if intersection_issue else 1) > _MAX_EXACT:
             raise ValueError("Boolean budget exceeded")
         stats["boolean_tests"] += 1
         try:
             volume = _overlap(a.solid, b.solid)
+            if intersection_issue:
+                stats["boolean_tests"] += 1
+                reverse = _overlap(b.solid, a.solid)
+                issue = intersection_issue(a.name, b.name, volume, reverse)
+                if issue:
+                    report["uncertain_contacts"].append(
+                        dict(
+                            instances=[a.name, b.name],
+                            solid_indices=[a.index, b.index],
+                            forward_mm3=volume,
+                            reverse_mm3=reverse,
+                            reason=issue,
+                        )
+                    )
+                    continue
         except Exception as exc:
             report["issues"].append(f"Intersection unresolved for {a.name}/{b.name}: {exc}")
             continue
@@ -518,7 +533,7 @@ def _audit(bodies, beams, report):
                 report["issues"].append(f"Beam {index} unresolved at {body.name}: {exc}")
 
 
-def verify(shapes: dict, path: Path, beams: list) -> dict:
+def verify(shapes: dict, path: Path, beams: list, *, intersection_issue=None) -> dict:
     """Check the emitted STEP, using its own bodies rather than the input shapes.
 
     Internal collisions belong to the imported instance, not a placement error.
@@ -575,11 +590,13 @@ def verify(shapes: dict, path: Path, beams: list) -> dict:
                     report["issues"].append(f"STEP geometry mismatch: {name}")
                     mismatch = True
             bodies.extend(pieces)
-        _audit(bodies, beams, report)
+        if intersection_issue:
+            report["uncertain_contacts"] = []
+        _audit(bodies, beams, report, intersection_issue)
     except Exception as exc:
         report["issues"].append(f"Incomplete CAD verification: {exc}")
     if mismatch or report["collisions"] or report["internal_collisions"] or report["obstructions"]:
         report["state"] = "fail"
-    elif not report["issues"]:
+    elif not report["issues"] and not report.get("uncertain_contacts"):
         report["state"] = "pass"
     return report

@@ -45,7 +45,7 @@ hksop verify fiber-board
 ```sh
 python3.12 -m venv .venv
 . .venv/bin/activate
-python -m pip install '.[cad]' "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@dd79b4fcc58ad87f4704c665dadc0a2a58caf71b"
+python -m pip install '.[cad]' "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@9e5cf048732fb78ce2321bf39a9c43ba6931c903"
 hksop-creator demo Pair625
 hksop-creator demo Pair750 --height 75
 hksop-library read Pair625 | hksop trace

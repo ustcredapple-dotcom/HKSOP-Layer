@@ -360,7 +360,7 @@ def build_review(request, result, folders, output):
         shapes["Board"] = cad.board(spec)
         path = folder / "review-board.step"
         cad.export(shapes, path)
-        audit = cad.verify(shapes, path, rays)
+        audit = cad.verify(shapes, path, rays, intersection_issue=review.intersection_issue)
         core.check(not audit["issues"], "Incomplete review STEP readback: " + str(audit["issues"]))
         after = cad.assembly_parts(path, allow_groups=bool(registered))
         grid = {

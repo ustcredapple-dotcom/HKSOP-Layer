@@ -28,3 +28,5 @@ hksop verify returned
 请求中用 `"adjustments":{"*":{}}` 打开全板检测。按站指定 `axes`、`reserve`、`blocks` 或 `radius_mm`。恢复同一个请求时，保留 `--auto-adjust` 等选项和此前的全部 `--module`。工位受阻时 `review_returned` 可为真，`installed` 仍为假，原愿望保留。回放只校验数据，实体须在本机另加 `--review-assembly` 检查。旧版 `HKSOP-Mount/1` 文件只用于旧包回放，禁止与原件评审混用。
 
 用 `hksop layout --example adjustable` 检查[同板两个工位](../plugins/hksop-optics/hksop/examples/adjustable.json)。M 由直装偏航和横装俯仰组合，L 使用单轴横移，两套共用八个不同的板孔。[旧输入](../tests/fixtures/archived-adjustable.json)保留在回放测试中。
+
+回装评审对包围盒相交的候选实体按两种顺序求交。交换顺序影响体积结论或属于已知不稳定的原装镜架内部零件对时，`geometry.uncertain_contacts` 记录两个读数及原因。此类结果保留待复核状态。已有明确碰撞或遮挡时仍判几何失败。
