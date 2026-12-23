@@ -2,6 +2,10 @@
 
 先验证二维排板，再核对外部 CAD 和装配图册。分别记录三维几何、图册质量、制造批准和实装验收结果。
 
+## 从两个原始输入开始
+
+收到输出目标 JSON 和机架 STEP，并且没有现成工位表时，直接使用 [整机设计入口](../../../../../docs/bench.zh-CN.md)。按实际文件路径运行 `hksop bench outputs.hksop.json --frame frame.step --bundle review`，再运行 `hksop verify review`。有工作区启动器时沿用。以该工作区已配置的原件库为准。设计、逐站交接、装回、完整三维和分项复核已包含在入口中。打开 `review/index.html` 查证据，`review/view.html` 查看机架与装配。报告中的假设与未决项需要保留。若输入超出自动拓扑范围，显式建立下述整机清单。
+
 ## 整机交接是三维出图的前置检查
 
 单板布局会自动交接。多板、含板外工位、复用局部布局或自写渲染脚本的装置，必须把所有实体、分支、回程和待制器件合并成一张总工位表，先运行 `hksop assemble machine.json --bundle checked --render model` 和 `hksop verify checked --model model`。用实际工程文件名替换示例名。格式见[整机说明](../../../../../docs/assembly.zh-CN.md)与[通用算例](../../../../../docs/examples/assembly.json)。缺件、缺基准、局部 `realize` 停止都应继续完成整机逐站登记。使用其他查看器时也保留原生回放包。

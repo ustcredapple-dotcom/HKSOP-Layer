@@ -30,7 +30,7 @@ include = ["hksop*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-hksop = ["examples/*.json", "realization/*.json", "standards/*.md", "standards/engineering/*.md"]
+hksop = ["bench/*.html", "examples/*.json", "realization/*.json", "standards/*.md", "standards/engineering/*.md"]
 
 [tool.setuptools.dynamic]
 version = {attr = "hksop.__version__"}

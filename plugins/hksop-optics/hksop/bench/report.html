@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none'">
+<title>HKSOP · 光路与装配工程复核</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#173347;font:15px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f8fa}
+header{background:#12354a;color:white}
+header>div,main,nav>div{margin:auto;width:min(1120px,calc(100% - 48px))}
+header>div{padding:38px 0 30px}
+a{color:#087672;text-underline-offset:.2em}
+.title{font:650 13px ui-monospace,monospace;letter-spacing:.1em;color:#90dcd2}
+h1{font-size:clamp(26px,3vw,35px);line-height:1.4;margin:9px 0}
+header p{color:#d3e2ea;margin:0;font-size:14px}
+.open{float:right;background:#93ead9;color:#0c3d41;border-radius:7px;font-size:15px;text-decoration:none;font-weight:640;padding:12px 20px;margin-top:17px}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);margin:28px -20px 0}
+#cards>div{border-right:1px solid #49697d;padding:0 20px}
+#cards>div:last-child{border:none}
+#cards b{display:block;font:560 30px/1.5 ui-monospace,monospace;margin:3px 0}
+small{display:block;font-size:13px;line-height:1.5;color:#c4dbe2}
+nav{background:white;border-bottom:1px solid #d8e3e9;position:sticky;top:0;z-index:2}
+nav div{display:flex;gap:24px;overflow:auto;white-space:nowrap;padding:12px 0;font-weight:560;font-size:14px}
+nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+main{margin-bottom:80px}
+section{scroll-margin-top:80px;padding:28px 32px;margin:20px 0;background:white;border:1px solid #dce5ea;border-radius:10px}
+h2{font-size:22px;line-height:1.45;margin:0 0 16px;color:#13445d}
+h3{font-size:17px;line-height:1.45;margin:26px 0 10px}p{margin:12px 0}
+ul,ol{padding-left:24px}
+p,li,td,h3{overflow-wrap:anywhere}
+.scroll{width:100%;max-height:65vh;overflow:auto;margin:18px 0;border:1px solid #dce6eb;border-radius:7px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums}
+th,td{padding:10px 13px;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:#eef4f7;border-bottom:1px solid #dce6eb;white-space:nowrap;font-weight:610;color:#32556b}
+td{border-bottom:1px solid #e7edf0;min-width:85px;max-width:540px}
+tr:last-child td{border:0}td:first-child{font:12px/1.5 ui-monospace,monospace;color:#116b70;white-space:nowrap}
+tr:nth-child(even){background:#f9fbfc}tr:hover{background:#ecf8f6}
+details{margin:14px 0}summary{color:#087672;font-weight:560;cursor:pointer;padding:4px 0}
+.warn{background:#fff5e8;color:#82511d;padding:12px 16px;border-left:4px solid #d58b3b}
+.muted{color:#637788}
+#files p{display:flex;flex-wrap:wrap;gap:8px 23px}
+@media(max-width:730px){header>div,main,nav>div{width:calc(100% - 28px)}section{padding:20px 15px}header>div{padding:24px 0}#cards{grid-template-columns:repeat(2,1fr);gap:18px 0;margin:20px -10px 0}#cards>div{padding:0 10px}#cards>div:nth-child(2){border:none}#cards b{font-size:24px}small{font-size:12px}.open{padding:10px 12px;margin-top:0;font-size:13px}h1{font-size:23px;clear:both;padding-top:10px}h2{font-size:19px}nav div{gap:18px}}
+@media print{body{background:white;font-size:11pt}header{color:black;background:white}header p,small,.title{color:black}.open,nav{display:none}section{border:0;padding:8px 0}.scroll{max-height:none;overflow:visible}td,th{font-size:8pt;min-width:0;white-space:normal;padding:4px}tr{break-inside:avoid}}
+</style></head>
+<body>
+<header><div><a class="open" href="view.html">打开交互 3D　↗</a>
+<div class="title">HKSOP　/　LAYER</div><h1>光路与装配工程复核</h1>
+<p>名义方案　·　待核光机条件　·　未放行安装或加工</p><div id="cards">REPORT_METRICS</div>
+</div></header>
+<nav><div><a href="#contract">输出分量</a><a href="#parts">器件交接</a><a href="#control">独立调节</a><a href="#angles">光路分离</a><a href="#service">模块抽装</a><a href="#clearance">实体净空</a><a href="#files">原始证据</a></div></nav>
+<main>
+REPORT_SECTIONS
+<section id="files"><h2>07　原始证据与复算</h2>
+<p><a href="view.html">整机三维复核</a><a href="model/view.html">光学装配 3D</a><a href="model/assembly.step">光学装配 STEP</a><a href="fixture.step">原始机架 STEP</a><a href="intent.json">原始目标</a><a href="fixture.json">机架孔阵</a></p>
+<p><a href="trace/request.json">光学映射</a><a href="trace/result.json">正算结果</a><a href="checked/request.json">整机工位与光线</a><a href="checked/result.json">选型与回填</a><a href="review.json">完整检查记录</a><a href="manifest.json">文件指纹</a></p>
+<p class="muted">在相同版本、原件和 CAD 环境下用 <code>hksop verify &lt;本目录&gt;</code> 重放。可附加 <code>--input</code> 和 <code>--frame</code> 两项，另行核对输入来源。</p></section>
+</main></body></html>

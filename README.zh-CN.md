@@ -16,6 +16,8 @@
 
 给出输入光束、期望输出和约束，AI 提出候选光路。HKSOP 计算各支路的输出，求出同时满足目标的控制量，检查空间布局，再把失败原因和误差来源交给 AI 修改设计。
 
+**只有输出矢量和机架 STEP 时，先用 [整机设计入口](docs/bench.zh-CN.md)。** 运行 `hksop bench outputs.hksop.json --frame frame.step --bundle review` 和 `hksop verify review`。打开 `review/index.html` 检查原件、交接、光学残差和几何限制，`review/view.html` 可离线查看整机、单路和抽装。
+
 **搭建整机时统一登记所有实物工位。** Layer 保留合用的标准件，自动把其余工位交给 Creator，优先用原 LX7、AI21、L50 组合，读回模型并放回原位。运行 `hksop assemble docs/examples/assembly.json --bundle checked --render model` 和 `hksop verify checked --model model`。见[整机交接及三维回填](docs/assembly.zh-CN.md)和[单板算例](docs/adjustable-modules.zh-CN.md)。受阻模型只供复核。
 
 ![399 nm 光纤一分三的理想模型，三个支路各有独立调功器件](docs/optical-path.svg)

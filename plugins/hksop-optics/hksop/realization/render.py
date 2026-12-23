@@ -116,7 +116,7 @@ def _readback(cad, path, shapes, info, result):
     return actual
 
 
-def build(request, result, output):
+def build(request, result, output, *, observe=None):
     """Write a new linked STEP, viewer and station list. This never grants release."""
     core.check(
         result.get("source_sha256") == mounts.fingerprint(request),
@@ -135,7 +135,7 @@ def build(request, result, output):
         core.check(shapes, "No bound geometry. Inspect the Creator receipt")
         path = folder / "assembly.step"
         cad.export(shapes, path)
-        register, page = _inspect(cad, path, shapes, info, missing, result)
+        register, page = _inspect(cad, path, shapes, info, missing, result, observe=observe)
         (folder / "view.html").write_bytes(page)
         (folder / "registration.json").write_text(core.dumps(register) + "\n", encoding="utf-8")
         if output.exists() or output.is_symlink():
@@ -151,12 +151,20 @@ def build(request, result, output):
     )
 
 
-def _inspect(cad, path, shapes, info, missing, result):
+def _inspect(cad, path, shapes, info, missing, result, *, observe=None):
     actual = _readback(cad, path, shapes, info, result)
-    parts = (
-        dict(id=k, title=info[k]["state"], triangles=cad.triangles(v), **info[k])
-        for k, v in actual.items()
-    )
+    if observe is not None:
+        observe(actual, {k: v["bounds_mm"] for k, v in info.items()})
+
+    def display(k, v):
+        singular = []
+        mesh = cad.triangles(v, singular=singular)
+        if singular:
+            info[k]["unmeshed_zero_area"] = singular
+            info[k]["label"] += f" · {len(singular)} unmeshed zero-area face(s)"
+        return dict(id=k, title=info[k]["state"], triangles=mesh, **info[k])
+
+    parts = (display(k, v) for k, v in actual.items())
     beams = [b for b in result["beams"] if b["resolved"]]
     board = dict(size_mm=[1, 1, 1], pitch_mm=1, origin_mm=[0, 0], hole_diameter_mm=0)
     page = viewer.render(board, parts, beams, dict(state="unknown", world=True, missing=missing))
@@ -208,7 +216,7 @@ def _data(path):
     return fingerprint.digest()
 
 
-def verify(request, result, output):
+def verify(request, result, output, *, observe=None):
     """Re-export original occurrences, measure the supplied STEP and regenerate its viewer."""
     from hksop.cad import solids as cad
 
@@ -228,7 +236,7 @@ def verify(request, result, output):
         cad.export(shapes, fresh)
         path = folder / "assembly.step"
         core.check(_data(fresh) == _data(path), "Assembly differs from re-exported originals")
-        register, _ = _inspect(cad, path, shapes, info, missing, result)
+        register, _ = _inspect(cad, path, shapes, info, missing, result, observe=observe)
         core.check(
             _hash(folder / "view.html") == register["files"]["view.html"],
             "Changed viewer or geometry",

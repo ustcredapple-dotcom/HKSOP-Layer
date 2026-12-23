@@ -204,17 +204,43 @@ def _parts(shape, kind):
         it.Next()
 
 
-def triangles(shape):
-    """Tessellate for display only, preserving world placement and face winding."""
-    mesh = BRepMesh_IncrementalMesh(shape, 0.08, False, 0.35, True)
+def triangles(shape, *, singular=None, dense_grid=False, outline=None):
+    """Tessellate for display. Default to strict complete face coverage.
+
+    An occurrence review may supply an explicit omission register. Only faces
+    of zero integrated area qualify. A reference frame may instead supply
+    an outline handler for failed faces. Never change the underlying B-rep.
+    """
+    if dense_grid:
+        # Delaunay meshing of a single planar face with thousands of holes
+        # can dominate peak memory. Use a separate display tolerance here.
+        from OCP import IMeshTools
+
+        params = IMeshTools.IMeshTools_Parameters()
+        params.Deflection = 0.25
+        params.Angle = 0.75
+        params.InParallel = False
+        params.MeshAlgo = IMeshTools.IMeshTools_MeshAlgoType_Delabella
+        mesh = BRepMesh_IncrementalMesh(shape, params)
+    else:
+        mesh = BRepMesh_IncrementalMesh(shape, 0.08, False, 0.35, True)
     if not mesh.IsDone():
         raise ValueError("Tessellation failed")
     cast = getattr(TopoDS, "Face", None) or TopoDS.Face_s
     result = []
-    for item in _parts(shape, TopAbs_FACE):
+    for index, item in enumerate(_parts(shape, TopAbs_FACE)):
         face, loc = cast(item), Location()
         m = BRep_Tool.Triangulation_s(face, loc)
         if m is None or not m.NbTriangles():
+            if singular is not None:
+                surface = GProp_GProps()
+                BRepGProp.SurfaceProperties_s(face, surface)
+                if surface.Mass() == 0.0:
+                    singular.append(dict(face=index, area_mm2=0, bounds_mm=_bounds(face)))
+                    continue
+            if outline is not None:
+                outline(index, face)
+                continue
             raise ValueError("Face has no display mesh")
         t = loc.Transformation()
         vertices = [list(m.Node(j + 1).Transformed(t).Coord()) for j in range(m.NbNodes())]
@@ -228,9 +254,91 @@ def triangles(shape):
     return result
 
 
+def _outlines(face):
+
+    lines = []
+    for edge in _parts(face, TopAbs_EDGE):
+        cast = getattr(TopoDS, "Edge", None) or TopoDS.Edge_s
+        curve = BRepAdaptor_Curve(cast(edge))
+        a, b = curve.FirstParameter(), curve.LastParameter()
+        points = [curve.Value(a + (b - a) * i / 32).Coord() for i in range(33)]
+        lines.append([[round(v, 6) for v in point] for point in points])
+    return lines
+
+
+def reference_mesh(body, dense):
+    """Keep incomplete reference faces visible as edges. No geometric repairs."""
+    singular = []
+    failed = []
+
+    def outline(index, face):
+        props = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(face, props)
+        failed.append(
+            dict(
+                face=index,
+                bounds_mm=_bounds(face),
+                signed_area_mm2=props.Mass(),
+                outlines=_outlines(face),
+            )
+        )
+
+    mesh = triangles(body, singular=singular, dense_grid=dense, outline=outline)
+    return mesh, dict(unmeshed_zero_area=singular, failed_faces=failed)
+
+
 def _document():
     doc = TDocStd_Document(Text("MDTV-XCAF"))
     return doc, XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+
+
+def _require(valid, message):
+    if not valid:
+        raise ValueError(message)
+
+
+def occurrences(path):
+    """Yield named leaf occurrences with every nested placement composed."""
+    from OCP.TDF import TDF_Label
+
+    tool = XCAFDoc_ShapeTool
+    doc, tree = _document()
+    with _step_io():
+        reader = STEPCAFControl_Reader()
+        reader.SetNameMode(True)
+        _require(
+            reader.ReadFile(str(path)) == IFSelect_RetDone and reader.Transfer(doc),
+            "Cannot read the supplied assembly",
+        )
+    roots = Labels()
+    tree.GetFreeShapes(roots)
+
+    def label(n):
+        name = Name()
+        return name.Get().ToExtString() if n.FindAttribute(Name.GetID_s(), name) else ""
+
+    def visit(n, transform, prefix, via="", level=0):
+        _require(level < 64, "Excessive STEP assembly nesting")
+        if tool.IsReference_s(n):
+            part = TDF_Label()
+            _require(tool.GetReferredShape_s(n, part), "Broken STEP reference")
+            yield from visit(
+                part, transform.Multiplied(tool.GetLocation_s(n)), prefix, label(n), level + 1
+            )
+            return
+        path = [*prefix, [via, label(n)]]
+        if tool.IsAssembly_s(n):
+            members = Labels()
+            _require(tool.GetComponents_s(n, members) and members.Length(), "Empty subassembly")
+            for i in range(1, members.Length() + 1):
+                yield from visit(members.Value(i), transform, path, level=level + 1)
+        else:
+            shape = tool.GetShape_s(n).Moved(transform)
+            _require(not shape.IsNull(), "Null fixture geometry")
+            yield path, shape
+
+    for i in range(1, roots.Length() + 1):
+        yield from visit(roots.Value(i), Location(), [])
 
 
 def export(shapes: dict, path: Path) -> None:
@@ -437,6 +545,38 @@ def _beam(spec, names):
     axis = gp_Ax2(gp_Pnt(*start), gp_Dir(*(b - a for a, b in zip(start, end))))
     tube = BRepPrimAPI_MakeCylinder(axis, radius, length).Shape()
     return tube, _bounds(tube), set(excluded)
+
+
+def valid_solid(obj):
+    return _closed(obj) and BRepCheck_Analyzer(obj).IsValid()
+
+
+def segment(start, end):
+    return BRepBuilderAPI_MakeEdge(gp_Pnt(*start), gp_Pnt(*end)).Edge()
+
+
+def box_separated(body, box, margin):
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+
+    check = BRepPrimAPI_MakeBox(gp_Pnt(*box[:3]), gp_Pnt(*box[3:])).Shape()
+    gap = BRepExtrema_DistShapeShape(body, check)
+    return bool(
+        gap.IsDone() and gap.NbSolution() and not gap.InnerSolution() and gap.Value() > margin
+    )
+
+
+def distance(a, b):
+    """Return nominal separation and a closest pair, rounded only for the report."""
+
+    test = BRepExtrema_DistShapeShape(a, b)
+    if not test.IsDone() or not test.NbSolution():
+        raise ValueError("Distance algorithm failed")
+    return dict(
+        mm=round(test.Value(), 7),
+        inside=bool(test.InnerSolution()),
+        on_first_mm=[round(v, 6) for v in test.PointOnShape1(1).Coord()],
+        on_second_mm=[round(v, 6) for v in test.PointOnShape2(1).Coord()],
+    )
 
 
 def _span(a, b):

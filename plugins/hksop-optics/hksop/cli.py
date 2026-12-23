@@ -19,6 +19,13 @@ def main(argv=None) -> int:
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("mcp", help="Serve MCP over stdin and stdout")
     actions.add_parser("tools", help="Print application tool schemas")
+    bench = actions.add_parser(
+        "bench",
+        help="Start here for an output-only intent plus a STEP frame. Build a modular candidate, run Creator and render an offline review.",
+    )
+    bench.add_argument("input", type=Path, help="HKSOP output intent JSON")
+    bench.add_argument("--frame", required=True, type=Path, help="Original STEP fixture")
+    bench.add_argument("--bundle", type=Path, required=True, help="New review directory")
     physical = actions.add_parser("realize", help=session.describe()[0]["description"])
     source = physical.add_mutually_exclusive_group()
     source.add_argument("input", nargs="?", help="Request JSON, defaults to stdin")
@@ -27,6 +34,10 @@ def main(argv=None) -> int:
     physical.add_argument("--bundle", type=Path, required=True, help="New evidence directory")
     check = actions.add_parser("verify", help="Recompute and compare a review bundle")
     check.add_argument("folder", type=Path)
+    check.add_argument("--frame", type=Path, help="Also match the original STEP of a bench review")
+    check.add_argument(
+        "--input", type=Path, help="Also match the original intent of a bench review"
+    )
     check.add_argument(
         "--model",
         type=Path,
@@ -88,6 +99,27 @@ def main(argv=None) -> int:
             return 0
         if args.action == "tools":
             result = describe() + services.describe() + session.describe()[:1]
+        elif args.action == "bench" or (
+            args.action == "verify"
+            and (
+                args.frame is not None
+                or args.input is not None
+                or (args.folder / "fixture.json").exists()
+            )
+        ):
+            from hksop.bench import bundle
+
+            def progress(note):
+                print(note, file=sys.stderr, flush=True)
+
+            if args.action == "bench":
+                result = bundle.build(args.input, args.frame, args.bundle, progress=progress)
+            else:
+                if args.model is not None:
+                    parser.error("A bench review already includes its own model directory")
+                result = bundle.verify(
+                    args.folder, source=args.input, fixture=args.frame, progress=progress
+                )
         elif args.action == "realize":
             if args.example:
                 raw = files("hksop.realization").joinpath(args.example + ".json").read_bytes()
@@ -171,6 +203,14 @@ def main(argv=None) -> int:
             or result.get("handoff", {}).get("state") == "incomplete"
         )
         return int(incomplete or (args.action == "realize" and result["state"] != "pass"))
-    except (ImportError, OSError, ValueError, RuntimeError, TypeError, KeyError) as exc:
+    except (
+        ImportError,
+        OSError,
+        ValueError,
+        RuntimeError,
+        TypeError,
+        KeyError,
+        ArithmeticError,
+    ) as exc:
         print(encode({"state": "invalid", "reason": str(exc)}), file=sys.stderr)
         return 2

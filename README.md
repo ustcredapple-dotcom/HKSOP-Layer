@@ -16,6 +16,8 @@ English · [简体中文](README.zh-CN.md)
 
 Give an agent the input beam, target outputs and constraints. It proposes optical graphs. HKSOP computes their behavior, searches for shared settings, checks the layout and returns evidence the agent can use to revise the design.
 
+**Starting with an output intent and a STEP frame?** Use `hksop bench outputs.hksop.json --frame frame.step --bundle review` followed by `hksop verify review`. Open `review/index.html` for the design evidence and `review/view.html` for the interactive assembly. Requires the CAD extra. The [local workflow](docs/bench.zh-CN.md) runs the same inventory and Creator handoff. Inspect optical residuals and physical holds separately.
+
 **Physical builds use one station inventory.** Layer keeps compatible kits and automatically sends every gap to the pinned local Creator. It reads the original LX7, AI21 and L50 models back at their station coordinates. For a complete machine run `hksop assemble docs/examples/assembly.json --bundle checked --render model` then `hksop verify checked --model model`. See the [input format and review states](docs/assembly.zh-CN.md) and [single-board example](docs/adjustable-modules.zh-CN.md). Review models stay on hold.
 
 ![Ideal 399 nm fiber fan-out with three independent power controls](docs/optical-path.svg)

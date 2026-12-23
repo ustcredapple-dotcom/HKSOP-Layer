@@ -15,6 +15,8 @@ Call `feedback` with the current structured answers, a fresh `form_id` per decis
 
 ## Start with the boundary
 
+When a local project supplies an output-only HKSOP intent and a fixture STEP, begin with [the integrated design workflow](../../../../docs/bench.zh-CN.md). Run `hksop bench outputs.hksop.json --frame frame.step --bundle review` using the two actual paths, then `hksop verify review`. Use the configured project launcher and attached Library. This workflow includes the whole-machine assembly, Creator receipts, readback and offline 3D. Inspect `review/index.html`, `review/view.html` and the unresolved conditions. If the automatic topology is unsuitable, preserve the original requirements and use the explicit workflow below.
+
 Read [operating requirements](../../hksop/standards/engineering/operation.md) or `hksop://standards/engineering/operation` **before** choosing a topology. Derive independent functions from the measurement planes, frequencies, shot sequence and quantities that must stay fixed. Compare shared and independent paths. Do not infer fiber count from beam directions or independent absolute power from a ratio request.
 
 Stop at the light delivered to the specified ports or region. Leave sample response to the experiment. If an experimental goal lacks an optical target, report achievable light and the missing specification. Distinguish sequential settings from simultaneous beams. State reference planes and denominators for optical efficiencies. Bound missing inputs when possible.

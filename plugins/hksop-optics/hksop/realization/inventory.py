@@ -185,6 +185,7 @@ def _kit(key, s, rays, boards, source):
         "coupler": "fiber_port",
         "source": "fiber_port",
         "dump": "terminal",
+        "detector": "terminal",
         "aom": "modulator",
         "dichroic": "mirror",
         "lens": "lens_filter",
@@ -198,8 +199,14 @@ def _kit(key, s, rays, boards, source):
     require(data.get("primitive") == role, "Different registered optical role")
     if kind in ("dichroic", "mirror"):
         require(layout.get("opticalType") == kind, "Different reflecting interface")
+    # A missing family is not evidence that a PBS can sample power without
+    # polarization dependence. A photodiode and a dump are different terminals.
+    family = (data.get("family") or data.get("category") or "").replace("-", "_")
     if kind in ("pbs", "sampler"):
-        require(data.get("family") != ("npbs" if kind == "pbs" else "pbs"), "Wrong splitter")
+        require(family == ("pbs" if kind == "pbs" else "npbs"), "Wrong splitter")
+    if kind in ("aom", "detector", "dump"):
+        expected = "beam_dump" if kind == "dump" else kind
+        require(family == expected, "Wrong terminal or modulator")
     if "motorized" in s:
         require(
             data.get("actuation") in ("motorized", "manual", "fixed")

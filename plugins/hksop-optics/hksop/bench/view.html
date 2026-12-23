@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';base-uri 'none'">
+<title>HKSOP · 装置三维复核</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#193044;--muted:#60778a;--dark:#113850;--teal:#007e79;--rule:#dbe4e7}
+body{margin:0;display:flex;height:100vh;height:100dvh;flex-direction:column;overflow:hidden}
+header,nav,.row,.seg,.legend{display:flex;align-items:center;gap:10px}
+header{padding:0 22px;height:60px;flex:none;background:#12354a;color:white}
+.brand{letter-spacing:.08em;font-size:17px;font-weight:760;display:flex;align-items:center;gap:9px}
+.brand em{font-style:normal;color:#67dbcb}
+.brand svg{width:26px;height:26px}
+header .desc{border-left:1px solid #547288;padding-left:16px;margin-left:6px;letter-spacing:.06em}
+header a{color:#b8f2ed;text-decoration:none;padding-left:6px}
+.badge{margin-left:auto;color:#ffe0ac;background:#523e2c;border:1px solid #8b6d47;padding:4px 10px;border-radius:6px;font-size:12px}
+main{display:flex;min-height:0;flex:1}
+aside{width:278px;display:flex;flex-direction:column;border-right:1px solid var(--rule);background:white;z-index:2}
+section{padding:16px 17px;border-bottom:1px solid var(--rule)}
+section .row{justify-content:space-between}
+h1{font-size:16px;margin:0 0 6px;line-height:1.35}
+h2{margin:0 0 9px;color:var(--muted);font:600 12px/1.4 -apple-system,sans-serif;letter-spacing:.08em}
+small{font-size:12px;line-height:1.65;color:var(--muted)}
+button,select,input{font:inherit;color:inherit;accent-color:var(--teal);cursor:pointer}
+button,select{border:1px solid var(--rule);border-radius:6px;background:white;padding:7px 11px;font-weight:520}
+button:hover{background:#f0f6f7}
+button:focus-visible,select:focus-visible{outline:2px solid #1e908b}
+button[aria-pressed=true]{color:#00645d;background:#def3f0;border-color:#aadbd5}
+.seg{gap:3px;padding:3px;background:#eff4f6;border-radius:8px;margin:12px 0 0}
+.seg button{font-size:13px;flex:1;padding:6px 4px;border:0;background:none;color:#4d6879}
+.seg button[aria-pressed=true]{background:white;box-shadow:0 1px 3px #23465618;color:var(--teal);font-weight:650}
+#list{padding:7px 9px;overflow:auto;flex:1}
+#list button{padding:10px 9px;display:block;width:100%;margin-bottom:2px;text-align:left;border:1px solid transparent;background:none;overflow-wrap:anywhere}
+#list button:hover{background:#f4f6f8}
+#list button[aria-pressed=true]{border-color:#c3e4e0;background:#effaf8}
+#list b{font-size:13px;display:block;font-weight:620}
+#list small{display:block;font-size:11px;line-height:1.5;margin-top:3px}
+#list .code{color:var(--teal);font:600 11px ui-monospace,monospace;letter-spacing:.04em;margin-right:6px}
+#list .round{display:inline-block;border-radius:50%;width:7px;height:7px;margin-right:5px}
+#summary{font-size:13px;margin-bottom:3px}
+#switches{border-top:1px solid var(--rule);border-bottom:none;display:grid;grid-template-columns:1fr 1fr;gap:9px;padding-top:13px}
+#switches label{display:flex;gap:4px;align-items:center;cursor:pointer;font-size:13px}
+#switches select{grid-column:1/-1;width:100%;font-size:13px}
+#space{position:relative;min-width:0;flex:1;overflow:hidden;background:radial-gradient(ellipse at 52% 45%,#fff,#eaf1f4)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+nav{position:absolute;top:18px;right:18px;background:#ffffffec;border:1px solid #d7e2e6;border-radius:9px;padding:3px;gap:2px;box-shadow:0 3px 12px #26364208}
+nav button{border:0;background:none;font-size:13px;padding:7px 10px}
+#title{position:absolute;top:21px;left:24px;max-width:calc(100% - 350px);pointer-events:none;text-shadow:0 1px 1px white}
+#title strong{font-size:17px;display:block}
+#title small{font-weight:500}
+#markers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.mark{position:absolute;display:inline-block;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:50%;border:2px solid #b43b34;background:#fff8;box-shadow:0 0 0 2px #fff9}
+.mark:after{content:"";width:4px;height:4px;position:absolute;left:3px;top:3px;border-radius:50%;background:#b43b34}
+.mark span{position:absolute;bottom:15px;left:-2px;white-space:nowrap;background:#fffdf6e8;padding:2px 5px;color:#8a3b25;font-size:11px;border-radius:4px}
+#scale{position:absolute;bottom:22px;left:22px;text-align:center;color:#456277;font:11px ui-monospace,monospace;border-bottom:2px solid #436177;padding:5px 0}
+#scale:before,#scale:after{content:"";height:6px;background:#436177;position:absolute;width:2px;bottom:-1px}
+#scale:before{left:0}#scale:after{right:0}
+#read{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);width:max-content;max-width:76%;background:#143245ed;color:white;border-radius:9px;padding:11px 16px;white-space:pre-line;font-size:13px;overflow-wrap:anywhere;pointer-events:none}
+#slider{position:absolute;bottom:99px;left:50%;transform:translateX(-50%);background:#fffe;padding:10px 18px;border:1px solid var(--rule);border-radius:9px;width:min(435px,93%);box-shadow:0 2px 15px #3454690b}
+#slider input{width:100%;margin:8px 0}#slider span{font:12px ui-monospace,monospace;color:var(--teal)}
+#slider .row{justify-content:space-between}
+#loading{position:absolute;inset:42% 7% auto;text-align:center;color:#48677e;font-weight:500}
+footer{flex:none;display:flex;gap:16px;padding:11px 17px;border-top:1px solid var(--rule);font-size:12px;color:#4b6478;align-items:center;background:white}
+.legend{gap:12px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px}
+#waves{margin-left:auto}#waves i{height:3px;width:15px}
+#waves button{border:1px solid transparent;padding:2px 4px;display:flex;align-items:center;gap:4px;font-size:12px}
+#waves button[aria-pressed=true]{border-color:#7ccdc5}
+#waves button[aria-pressed=false]{color:#657786}
+@media(max-width:730px){#waves button{font-size:10px;padding:1px 2px}#waves{gap:1px 5px}#waves i{width:9px}}
+#note{background:#fffbf3;padding:10px 17px;font-size:12px;color:#825222;border-top:1px solid #ede6d8}
+#empty{padding:10px;color:var(--muted)}
+@media(max-width:950px){aside{width:237px}#title{top:68px;left:16px;max-width:92%}#scale{bottom:8px;left:11px}footer{gap:10px}#read{bottom:41px;max-width:93%}#slider{bottom:137px}}
+@media(max-width:730px){
+header{height:48px;padding:0 12px;font-size:12px}.brand{font-size:15px}.brand svg{width:20px}.badge{font-size:11px;padding:3px 6px}header .desc{display:none}
+main{flex-direction:column-reverse}aside{width:100%;height:209px;flex:none;border-top:1px solid var(--rule);display:grid;grid-template-columns:1fr 134px;grid-template-rows:54px minmax(0,1fr)}
+aside section{grid-column:1/-1;padding:4px 9px}section h1,section #summary,section #details,#note{display:none}.seg{margin:3px}
+#switches{grid-column:2/3;grid-row:2;display:flex;align-items:start;gap:5px;flex-direction:column;padding:6px 8px;border-left:1px solid var(--rule);border-top:none}
+#switches select{min-height:30px;font-size:11px;padding:3px}#switches label{font-size:12px;line-height:1.2}
+nav{right:10px;top:9px;left:10px;justify-content:space-around}nav button{padding:6px 9px}#title{top:56px}#title strong{font-size:14px}#title small{font-size:11px}
+footer{padding:7px 10px;display:block;font-size:10px}footer .legend{gap:4px 9px}#waves{margin-top:3px}#read{font-size:11px;padding:7px 10px;bottom:26px}#slider{padding:6px 10px;bottom:115px;font-size:12px}#slider small{font-size:11px}
+}
+</style></head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 28 28" fill="none" stroke="#80e1d3" stroke-width="2"><path d="M2 21h10V7h14M4 24l6-6M9 10l6-6M18 11l7-7"/><circle cx="3.5" cy="21" r="2" fill="white"/></svg><span>HK<em>SOP</em></span></div><span class="desc">装置三维复核</span><span class="badge">候选装配 · 未放行</span><a href="index.html">工程检查 ↗</a></header>
+<main><aside>
+<section><h1>光路与器件</h1><div id="summary"></div><small id="details"></small>
+<div class="seg"><button id="routes">光路</button><button id="holds">交接</button><button id="removal">抽装</button><button id="support">支撑</button></div></section>
+<div id="list"></div>
+<div id="switches"><select id="frame" aria-label="原始机架"><option value="off">隐藏原始机架</option><option value="deck">下层基准板</option><option value="near">邻近机架</option><option value="full">全部原始机架</option></select>
+<label><input type="checkbox" id="rays" checked>显示光束</label><label><input type="checkbox" id="xray" checked>突出走向</label>
+<label><input type="checkbox" id="kits" checked>显示器件</label><label><input type="checkbox" id="missing" checked>标出缺件</label></div>
+<div id="note"></div>
+</aside>
+<div id="space">
+<canvas id="model" aria-label="拖动旋转，按 Shift 拖动平移，滚轮缩放，点击器件查看工位。"></canvas>
+<div id="markers"></div><div id="title"><strong id="heading">整机光路</strong><small id="hint">拖动旋转 · Shift 平移 · 滚轮缩放 · 选取器件</small></div>
+<nav><button id="iso">轴测</button><button id="top">俯视</button><button id="front">正视</button><button id="minus" aria-label="缩小">−</button><button id="plus" aria-label="放大">＋</button><button id="reset">复位</button></nav>
+<div id="loading">正在解压本地三维网格…</div><div id="scale"></div>
+<div id="slider" hidden><div class="row"><b>载板抽装预演</b><span id="travel"></span></div><input id="pull" type="range" min="0" max="100" step="1" value="0" aria-label="抽装行程"><small id="motion"></small></div>
+<div id="read" hidden></div>
+</div></main>
+<footer><div class="legend"><span><i style="background:#577e96"></i>标准原件</span><span><i style="background:#d4af65"></i>原件待核</span><span><i style="background:#e26e3e"></i>Creator 复核件</span><span><i style="border:2px solid #b43b34;border-radius:50%"></i>缺件</span></div><div class="legend" id="waves"></div></footer>
+<script type="application/json" id="scene">SCENE_DATA</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), scene=JSON.parse($('scene').textContent);
+$('scene').remove();
+const canvas=$('model'),gl=canvas.getContext('webgl2',{antialias:true,alpha:true});
+const add=(a,b,t=1)=>a.map((v,i)=>v+b[i]*t),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const unit=a=>a.map(v=>v/(Math.hypot(...a)||1));
+const cross=([a,b,c],[d,e,f])=>[b*f-c*e,c*d-a*f,a*e-b*d];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const round=(a,n=2)=>a.map(v=>v.toFixed(n)).join('  ');
+const group=k=>k.split('_')[0];
+const color=w=>w<346?'#9645be':w<385?'#663ad7':w<450?'#2356e2':w<505?'#008aa3':w<547?'#009a64':w<600?'#668900':w<750?'#de3726':'#c22f82';
+const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255);
+const s=scene.summary, parts=scene.parts;
+$('summary').textContent=s.targets+' 个目标端口 · '+s.optical_stations+' 个光学工位';
+$('details').textContent=s.original_kit_instances+' 个库原件实例 · '+s.returned.length+' 个返回件 · '+s.missing_optics.length+' 个光学缺件 · '+s.support_requests.length+' 处支撑待定';
+$('note').textContent='高亮走向可透视遮挡。'+(Object.keys(scene.gaps).length?'原机架 '+Object.keys(scene.gaps).length+' 个部件有缺面，品红线标记轮廓。':'')+'净空与装配限制见工程检查。';
+let waveFilter=0;
+function setWave(wave){
+ waveFilter=wave;
+ for(const b of $('waves').querySelectorAll('button'))b.setAttribute('aria-pressed',String(Number(b.dataset.wave)===wave));
+}
+for(const wave of [0,...[...new Set(scene.flight.map(r=>r.wavelength))].sort((a,b)=>a-b)]){
+ const item=document.createElement('button');item.dataset.wave=wave;
+ if(wave){const i=document.createElement('i');i.style.background=color(wave);item.append(i,wave+' nm')}
+ else item.append('全部');
+ item.title='仅筛选光线，保留所选装配';
+ $('waves').append(item);
+}
+setWave(0);
+const vert=`#version 300 es
+in vec3 p;
+uniform vec3 low,span,origin,right,up,eye;
+uniform vec2 scale,pan;
+uniform float farClip;
+out vec3 xyz;
+void main(){
+ xyz=low+p*span;
+ vec3 d=xyz-origin;
+ gl_Position=vec4(vec2(dot(right,d),dot(up,d))*scale+pan,-dot(eye,d)/farClip,1.);
+}`;
+const frag=`#version 300 es
+precision highp float;
+in vec3 xyz;
+uniform vec3 color,eye;
+uniform int unlit;
+out vec4 pixel;
+void main(){
+ if(unlit==1){pixel=vec4(color,1.);return;}
+ vec3 n=normalize(cross(dFdx(xyz),dFdy(xyz)));
+ vec3 sun=normalize(vec3(-.48,-.64,.83));
+ float f=.56+.33*max(dot(n,sun),0.)+.17*max(n.z,0.);
+ float sp=pow(max(dot(n,normalize(sun+eye)),0.),32.)*.13;
+ pixel=vec4(f*color+sp,1.);
+}`;
+function shader(type,src){
+ const q=gl.createShader(type);gl.shaderSource(q,src);gl.compileShader(q);
+ if(!gl.getShaderParameter(q,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(q));return q;
+}
+function upload(arr){
+ const q=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,q);gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);return q;
+}
+async function unpack(item){
+ const raw=atob(item.mesh);delete item.mesh;
+ const compressed=Uint8Array.from(raw,v=>v.charCodeAt(0));
+ const body=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
+ const data=new Uint16Array(await new Response(body).arrayBuffer());
+ if(data.length!==item.count*3)throw Error('Invalid mesh');
+ item.buffer=upload(data);
+}
+function linework(a,b,r){
+ const d=unit(add(b,a,-1)),v=unit(cross(d,Math.abs(d[2])<.7?[0,0,1]:[0,1,0])),w=cross(d,v);
+ const length=Math.hypot(...add(b,a,-1)),verts=[];
+ function pt(p,i,r){const t=i*Math.PI/8;return add(add(p,v,r*Math.cos(t)),w,r*Math.sin(t))}
+ const at=add(a,d,.54*length),tip=add(at,d,Math.min(length*.21,Math.max(5,5*r)));
+ for(let i=0;i<16;i++){
+  const p=pt(a,i,r),q=pt(a,i+1,r),s=pt(b,i,r),t=pt(b,i+1,r);
+  verts.push(...p,...q,...s,...q,...s,...t,...a,...p,...q,...b,...s,...t);
+ }
+ const count=verts.length/3;
+ for(let i=0;i<16;i++){
+  const size=Math.min(length*.1,Math.max(2.8*r,3.7));
+  verts.push(...pt(at,i,size),...pt(at,i+1,size),...tip);
+ }
+ return {buffer:upload(new Float32Array(verts)),count,full:verts.length/3};
+}
+
+async function start(){
+ if(!gl||typeof DecompressionStream==='undefined')throw Error('需要启用 WebGL 2 和本地解压功能的浏览器');
+ const program=gl.createProgram(),u={};
+ gl.attachShader(program,shader(gl.VERTEX_SHADER,vert));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);
+ const pos=gl.getAttribLocation(program,'p');
+ for(const key of ['low','span','origin','right','up','eye','scale','pan','farClip','color','unlit'])u[key]=gl.getUniformLocation(program,key);
+ gl.enableVertexAttribArray(pos);gl.disable(gl.DITHER);
+ for(let i=0;i<parts.length;i++){
+  const p=parts[i];p.frame=p.id.startsWith('Frame/');p.board=p.id.startsWith('Board/');
+  p.center=add(p.lo,p.span,.5);p.upper=add(p.lo,p.span);
+  p.family=group(p.station);
+  await unpack(p);
+  if(i%20===0)$('loading').textContent='读取装配网格  '+(i+1)+' / '+parts.length;
+ }
+ const outlines=[];
+ for(const [k,rows] of Object.entries(scene.gaps)){
+  const v=[];
+  for(const line of rows)for(let j=1;j<line.length;j++)v.push(...line[j-1],...line[j]);
+  outlines.push({id:k,buffer:upload(new Float32Array(v)),count:v.length/3});
+ }
+ const lines=scene.flight.map((r,i)=>({...r,...linework(...scene.beams[i]),rgb:rgb(color(r.wavelength)),points:scene.beams[i].slice(0,2)}));
+ const overall=parts.flatMap(v=>[v.lo,v.upper]);
+ const allSpan=Math.hypot(...[0,1,2].map(i=>Math.max(...overall.map(a=>a[i]))-Math.min(...overall.map(a=>a[i]))));
+ gl.uniform1f(u.farClip,Math.max(1,allSpan*4));
+ const deck=parts.filter(p=>p.frame&&p.span[2]<.2*Math.min(p.span[0],p.span[1])).sort((a,b)=>b.span[0]*b.span[1]-a.span[0]*a.span[1])[0];
+ let mode='routes',key='',yaw,pitch,right,up,eye,w,h,origin,zoom=1,pan=[0,0],fit=1,cur=0,picked=-1;
+ const originZero=[0,0,0];
+ const name=id=>scene.meta[id]?.record||scene.meta[id]?.kind||id;
+ const show=(id,on)=>$(id).setAttribute('aria-pressed',String(!!on));
+ const msg=text=>{$('read').hidden=!text;$('read').textContent=text||''};
+ const svc=()=>mode==='removal'&&scene.service[key];
+ const benchKeys=()=>svc()?[key,...svc().members]:[];
+ const moving=p=>svc()&&benchKeys().includes(p.station);
+ const onArm=(b)=>svc()&&b.ends.some(n=>svc().members.includes(n));
+ const allowed=r=>!key||mode==='routes'&&r.group===key||(mode==='holds'||mode==='support')&&r.ends.includes(key)||onArm(r);
+ const board=()=>scene.meta[key]?.board;
+ const active=p=>!key||mode==='routes'&&p.family===key||(mode==='holds'||mode==='support')&&(p.station===key||p.station===board())||moving(p);
+ const shift=()=>{
+  const t=Number($('pull').value)/100,z=svc();if(!z)return originZero;
+  const offset=add(z.path.prelift_mm.map(x=>x*Math.min(t*5,1)),z.path.travel_mm,Math.max(0,(t-.2)/.8));
+  $('travel').textContent=round(offset,1)+' mm';return offset;
+ };
+ function basis(){
+  right=[Math.cos(yaw),Math.sin(yaw),0];eye=[Math.sin(yaw)*Math.cos(pitch),-Math.cos(yaw)*Math.cos(pitch),Math.sin(pitch)];
+  up=cross(eye,right);
+ }
+ function fitBox(){
+  let pts=parts.filter(p=>!p.frame&&active(p)).flatMap(p=>[p.lo,p.upper]);
+  if(!key&&$('frame').value==='full')pts=overall.slice();
+  if(!key||mode==='routes')for(const b of lines)if(allowed(b))pts.push(...b.points);
+  if(svc()){
+   const delta=add(svc().path.prelift_mm,svc().path.travel_mm);
+   pts.push(...pts.map(p=>add(p,delta)));
+  }
+  if((mode==='holds'||mode==='support')&&key&&scene.meta[key]?.center&&!pts.length){
+   const p=scene.meta[key].center;pts.push(add(p,[70,70,70]),add(p,[-70,-70,-70]));
+  }
+  if(!pts.length)pts=overall;
+  const range=v=>{const array=pts.map(p=>dot(p,v));return [Math.min(...array),Math.max(...array)]};
+  const x=range(right),y=range(up),z=range(eye),mid=r=>(r[0]+r[1])/2;
+  origin=add(add(right.map(a=>a*mid(x)),up,mid(y)),eye,mid(z));
+  fit=Math.min(.87*w/Math.max(35,x[1]-x[0]),(h-132)*.94/Math.max(35,y[1]-y[0]));
+  fit=Math.max(.005,fit);
+ }
+ function project(v){
+  const d=add(v,origin,-1);
+  return [w/2+pan[0]+dot(d,right)*fit*zoom,h/2+pan[1]-dot(d,up)*fit*zoom];
+ }
+ function visible(p){
+  if(p.frame){
+   const f=$('frame').value;
+   if(f==='full'||f==='deck'&&p===deck)return true;
+   if(f!=='near')return false;
+   const span=Math.hypot(w,h)/(2*fit*zoom);
+   return p.upper[2]>(deck?.upper[2]??-Infinity)-15 && p.lo[2]<origin[2]+Math.min(span,130)&&
+     p.center.every((x,i)=>Math.abs(x-origin[i])<p.span[i]/2+span);
+  }
+  if(!$('kits').checked)return false;
+  if(!svc())return active(p);
+  return active(p)||p.center.every((x,i)=>Math.abs(x-origin[i])<p.span[i]/2+(i===2?160:460));
+ }
+ function render(pick=false){
+  basis();gl.viewport(0,0,canvas.width,canvas.height);gl.clearColor(0,0,0,0);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+  for(const [k,v] of Object.entries({origin,right,up,eye}))gl.uniform3fv(u[k],v);
+  gl.uniform2f(u.scale,2*fit*zoom/w,2*fit*zoom/h);gl.uniform2f(u.pan,2*pan[0]/w,-2*pan[1]/h);
+  gl.uniform1i(u.unlit,pick?1:0);const vis=new Set(),d=shift();
+  for(let i=0;i<parts.length;i++){
+   const p=parts[i];if(!visible(p))continue;vis.add(p.id);
+   const t=i+1,col=pick?[(t&255)/255,((t>>8)&255)/255,((t>>16)&255)/255]:
+     i===picked?[0,.79,.77]:moving(p)?[.10,.66,.62]:svc()&&!p.frame?[.8,.84,.86]:
+     p.title==='review_blocked'?[.95,.38,.13]:p.rgb;
+   gl.bindBuffer(gl.ARRAY_BUFFER,p.buffer);gl.vertexAttribPointer(pos,3,gl.UNSIGNED_SHORT,true,0,0);
+   gl.uniform3fv(u.low,moving(p)?add(p.lo,d):p.lo);gl.uniform3fv(u.span,p.span);gl.uniform3fv(u.color,col);
+   gl.drawArrays(gl.TRIANGLES,0,p.count);
+  }
+  if(pick)return;
+  gl.uniform3fv(u.low,originZero);gl.uniform3f(u.span,1,1,1);gl.uniform1i(u.unlit,1);
+  for(const p of outlines)if(vis.has(p.id)){
+   gl.bindBuffer(gl.ARRAY_BUFFER,p.buffer);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);
+   gl.uniform3f(u.color,.86,.13,.51);gl.drawArrays(gl.LINES,0,p.count);
+  }
+  const highlight=$('xray').checked;
+  if(highlight)gl.disable(gl.DEPTH_TEST);
+  if($('rays').checked)for(const b of lines){
+   if(!allowed(b)||(waveFilter&&b.wavelength!==waveFilter))continue;
+   gl.bindBuffer(gl.ARRAY_BUFFER,b.buffer);gl.vertexAttribPointer(pos,3,gl.FLOAT,false,0,0);
+   gl.uniform3fv(u.color,b.rgb);gl.drawArrays(gl.TRIANGLES,0,highlight?b.full:b.count);
+  }
+  $('markers').replaceChildren();
+  if($('missing').checked&&!svc())for(const id of (mode==='support'?s.support_requests:s.missing_optics)){
+   const a=scene.meta[id],p=a?.center;
+   if(!p||(key&&!(mode==='routes'&&group(id)===key||(mode==='holds'||mode==='support')&&id===key)))continue;
+   const [x,y]=project(p),el=document.createElement('i');el.className='mark';
+   el.style.left=x+'px';el.style.top=y+'px';
+   if(key){const tag=document.createElement('span');tag.textContent=id;el.append(tag)}
+   $('markers').append(el);
+  }
+  const ref=96/(fit*zoom),pow=10**Math.floor(Math.log10(ref));
+  const mm=[1,2,5,10].map(a=>a*pow).reverse().find(a=>a<=ref)||pow;
+  $('scale').textContent=Number(mm.toPrecision(3))+' mm';$('scale').style.width=mm*fit*zoom+'px';
+ }
+ function redraw(){if(!cur)cur=requestAnimationFrame(()=>{cur=0;render()})}
+ function size(){
+  w=canvas.clientWidth||1;h=canvas.clientHeight||1;
+  const q=Math.min(2,window.devicePixelRatio||1);
+  canvas.width=w*q;canvas.height=h*q;basis();fitBox();redraw();
+ }
+ function preset(k){
+  yaw=k==='iso'?-1.14:0;
+  pitch=k==='top'?Math.PI/2:k==='front'?0:1.02;
+  zoom=1;pan=[0,0];for(const t of ['top','iso','front'])show(t,k===t);
+  size();
+ }
+ function display(id){
+  const row=scene.meta[id];if(!row){msg(id);return}
+  let lines=[id+'  ·  '+(row.controls.length?row.controls.join(' + '):name(id))];
+  if(row.center)lines.push('作用点  '+round(row.center,3)+' mm');
+  if(row.settings){const v=row.settings;lines.push('横移 '+v.x.toFixed(4)+' mm    偏航 '+v.yaw.toFixed(4)+'°    俯仰 '+v.pitch.toFixed(4)+'°')}
+  if(row.reason)lines.push(row.reason);
+  if(row.kind==='carrier_adapter')lines.push('仅为接口需求，未提供支撑实体');
+  if(row.state==='review_blocked')lines.push('已有原件模型，存在装配问题，禁止实装');
+  if(scene.singular.includes('Station/'+id))lines.push('零面积退化面未参与显示');
+  msg(lines.join('\n'));
+ }
+ function choose(id){
+  key=id;setWave(0);picked=-1;$('pull').value=0;$('slider').hidden=!svc();msg('');
+  $('heading').textContent=svc()?key+'  ·  抽装路径':id||'整机光路';
+  $('hint').textContent='拖动旋转 · Shift 平移 · 滚轮缩放 · 选取器件';
+  if(mode==='routes'&&id){
+   $('heading').textContent=id+'  ·  '+scene.groups[id].length+' 个端口';
+   $('hint').textContent=scene.groups[id].join('  /  ');
+  }
+  if((mode==='holds'||mode==='support')&&key){
+   display(key);
+   if(!scene.meta[key].center) $('hint').textContent='缺少定位依据';
+  }
+  if(svc()){
+   const t=svc().path;
+   $('motion').textContent='预抬 '+t.prelift_mm[2]+' mm，沿 '+round(t.travel_mm,1)+' mm 移出。逆向滑回原孔位。';
+   $('hint').textContent='绿色为随行组件，光线固定在工作位。仅核查几何占区。';
+   msg('母板候选孔  '+svc().sites.map(p=>'('+round(p,1)+')').join('  ')+' mm');
+  }
+  $('frame').value='off';$('kits').checked=true;
+  for(const b of $('list').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.key===key));
+  preset('iso');
+ }
+ function tab(t){
+  mode=t;
+  for(const key of ['routes','holds','removal','support'])show(key,key===t);
+  const list=$('list');list.replaceChildren();
+  function row(k,title,note,code='',waves=[]){
+   const b=document.createElement('button'),a=document.createElement('b'),info=document.createElement('small');
+   b.dataset.key=k;
+   if(code){const tag=document.createElement('span');tag.className='code';tag.textContent=code;a.append(tag)}
+   a.append(title);b.append(a);
+   for(const w of waves){const pill=document.createElement('i');pill.className='round';pill.style.background=color(w);info.append(pill)}
+   info.append(note);b.append(info);b.onclick=()=>choose(k);list.append(b);
+  }
+  if(mode==='routes'){
+   row('','整机光路',s.beams+' 段光线 · '+s.carriers+' 块载板');
+   for(const k of Object.keys(scene.groups).sort()){
+    const tags=scene.groups[k];
+    const waves=[...new Set(scene.flight.filter(x=>x.group===k).map(x=>x.wavelength))];
+    row(k,tags[0]+(tags.length>1?' 等 '+tags.length+' 路':''),waves.join(' / ')+' nm  ·  '+(scene.labels[tags[0]]==='receive'?'成像':'输入与传输'),k,waves);
+   }
+  }else if(mode==='support'){
+   for(const id of s.support_requests){
+    const v=scene.meta[id];row(id,v.board,v.reason,'待转接');
+   }
+   const msg=document.createElement('small');msg.id='empty';
+   msg.textContent='仅显示载板和所需接口位置，未建模支撑不计入实体。';list.append(msg);
+  }else if(mode==='holds'){
+   for(const id of [...s.returned,...s.missing_optics]){
+    const v=scene.meta[id];row(id,id,v.controls?.join(' + ')||v.kind+' · 缺少实体',v.controls?.length?'已回填':'待设计');
+   }
+   for(const [k,v] of Object.entries(scene.meta))if(v.state==='stock_under_review')row(k,k,v.record,'原件复核');
+  }else{
+   for(const k of Object.keys(scene.service))row(k,k,'查看扫掠路径与回装孔位','可预演');
+   const e=document.createElement('small');e.id='empty';e.textContent='仅列出找到三个不共线孔位和连续退出路径的输入臂。实际装配、定位和线缆仍需复核。';list.append(e);
+  }
+  choose(list.querySelector('button')?.dataset.key||'');
+ }
+ for(const b of $('waves').querySelectorAll('button')){
+  b.onclick=()=>{
+   const wave=Number(b.dataset.wave);setWave(waveFilter===wave?0:wave);
+   $('rays').checked=true;redraw();
+  };
+ }
+ for(const k of ['routes','holds','removal','support'])$(k).onclick=()=>tab(k);
+ for(const k of ['top','iso','front'])$(k).onclick=()=>preset(k);
+ for(const k of ['kits','xray','rays','missing'])$(k).onchange=redraw;
+ $('frame').onchange=()=>{if(!key){zoom=1;pan=[0,0];fitBox()}redraw()};
+ $('pull').oninput=redraw;$('reset').onclick=()=>choose(key);
+ function magnify(t,x=0,y=0){
+  const v=clamp(zoom*t,.16,42);
+  pan=[x+(pan[0]-x)*v/zoom,y+(pan[1]-y)*v/zoom];zoom=v;redraw();
+ }
+ $('minus').onclick=()=>magnify(1/1.35);$('plus').onclick=()=>magnify(1.35);
+ canvas.addEventListener('wheel',e=>{
+  e.preventDefault();const q=canvas.getBoundingClientRect();
+  magnify(Math.exp(-clamp(e.deltaY,-180,180)*.002),e.clientX-q.left-w/2,e.clientY-q.top-h/2);
+ },{passive:false});
+ canvas.oncontextmenu=e=>e.preventDefault();
+ let drag=null;
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,dist:0,pan:e.shiftKey||e.button!==0}};
+ canvas.onpointermove=e=>{
+  if(!drag)return;const a=e.clientX-drag.x,b=e.clientY-drag.y;
+  drag.dist+=Math.hypot(a,b);drag.x=e.clientX;drag.y=e.clientY;
+  if(drag.pan)pan=add(pan,[a,b]);
+  else{yaw-=a*.007;pitch=clamp(pitch+b*.007,-Math.PI/2,Math.PI/2);for(const k of ['iso','top','front'])show(k,false)}
+  redraw();
+ };
+ canvas.onpointercancel=()=>{drag=null};
+ canvas.onpointerup=e=>{
+  if(drag&&drag.dist<4){
+   render(true);
+   const rect=canvas.getBoundingClientRect(),v=new Uint8Array(4);
+   const x=Math.floor((e.clientX-rect.left)*canvas.width/rect.width),y=canvas.height-1-Math.floor((e.clientY-rect.top)*canvas.height/rect.height);
+   gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,v);
+   picked=v[0]+256*v[1]+65536*v[2]-1;
+   const p=parts[picked];if(p){if(p.frame)msg(p.id+' · '+p.label);else display(p.station)}else msg('');
+   render();
+  }
+  drag=null;
+ };
+ $('loading').hidden=true;tab('routes');window.addEventListener('resize',size);
+ document.body.dataset.loaded='true';
+}
+start().catch(err=>{$('loading').hidden=false;$('loading').textContent='无法显示模型 · '+err.message;console.error(err)});
+</script></body></html>
