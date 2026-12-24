@@ -196,7 +196,7 @@ echo '{"sku":"AI21-D-R1","requirements":{"axis":"yaw","value":22.5}}' | hksop ad
 
 Two settings reach the same angle. M4-1 uses 0° + 22.5° and M4-2 uses 45° − 22.5°. Only M4-1 matches the registered STEP pose. All three R1 assemblies remain **blocked** for automatic placement. Inspect `withheld` in `adjustment` for the reasons.
 
-The plugin includes the optical catalog. Attach a separate library for STEP models, drawings, mounting interfaces and kit BOMs. Teams can set priorities by use case. Personal preferences stay in the host account. Agents ask about trade-offs during the first one or two design conversations and capture later changes without reading past chats.
+The plugin includes the optical catalog. See the [engineering directory](https://github.com/ustcredapple-dotcom/HKSOP-Library/tree/main/engineering) for original custom parts, drawings, mounting interfaces, kit BOMs and product links. Use matching supplier originals for physical review. Teams can set priorities by use case. Personal preferences stay in the host account. Agents ask about trade-offs during the first one or two design conversations and capture later changes without reading past chats.
 
 ```sh
 hksop audit-library ./candidate

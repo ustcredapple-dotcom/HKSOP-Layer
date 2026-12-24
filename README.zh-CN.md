@@ -196,7 +196,7 @@ echo '{"sku":"AI21-D-R1","requirements":{"axis":"yaw","value":22.5}}' | hksop ad
 
 有两种装法。M4-1 对应 0° 档加 22.5°，M4-2 对应 45° 档减 22.5°。只有前者与登记的 STEP 姿态一致。三套 R1 机构均**暂停自动装配**，可在 `adjustment` 的 `withheld` 中查看原因。
 
-光学目录随插件安装。真实 STEP、加工图、安装接口和套件 BOM 通过独立的私有器件库接入。团队按用途设定基础顺序，个人偏好单独保存在宿主侧。首次使用由 AI 主动了解取舍，第二次只补缺项，日后出现明确变化再更新。插件不会扫描其他对话。
+光学目录随插件安装。[Library 工程资料](https://github.com/ustcredapple-dotcom/HKSOP-Library/tree/main/engineering)提供自制 STEP、图纸、装配用料和采购页。按 [设计导出示例](docs/architecture.zh-CN.md) 使用。需要原厂实体的装配复核要另取匹配原件。团队按用途设定基础顺序，个人偏好单独保存在宿主侧。首次使用由 AI 主动了解取舍，第二次只补缺项，日后出现明确变化再更新。插件不会扫描其他对话。
 
 ```sh
 hksop audit-library ./candidate

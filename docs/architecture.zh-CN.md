@@ -107,6 +107,19 @@ hksop coupling_audit docs/examples/reference-and-branches.json
 
 这些例子不提供实物公差。若只计算甲路、再用另一组共路设定计算乙路，不能拿两次结果担保同时工作。没有测得的安装量不自动置零。已知被背面挡住时，没有可交付的那束光。缺模型、缺标定、命中背面和数学无解要分别报告。
 
+## 从排板结果整理工程资料
+
+在 Layer 仓库根目录运行，旁边需有与当前依赖匹配的 [Library 工作树](https://github.com/ustcredapple-dotcom/HKSOP-Library/tree/main/engineering)。安装包中只含轻量目录。已安装的命令使用以下参数，有工作区启动器时在命令前加启动器并调整输入路径。
+
+```sh
+hksop propose docs/examples/standard-fiber.json --bundle optical
+hksop verify optical
+hksop-library engineering --root ../HKSOP-Library/engineering --bundle optical --export mechanical
+hksop audit-library mechanical
+```
+
+保留光学包和工程包。后者按工位统计机械用量，另列光学候选、厂家资料、缺图、工艺冲突和待核控制板数量。参考几何只用于占位，实际三维检查需要匹配原件。任何复核都不签发制造许可。
+
 ## 维护位置
 
 - 修改 V/F/C、约束语义、矩阵降为表达式或通用求解器，进入 Language。

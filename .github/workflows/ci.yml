@@ -48,7 +48,7 @@ jobs:
           python -B -m unittest discover -s tests -v
       - name: Replay Creator, Library and Language through Layer
         run: |
-          python -m pip install "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@7fc4003121a6975f2518f63b15812ae2aa621a95"
+          python -m pip install "hksop-creator[cad] @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@f712fafa9aa11665b6e2abd8ec3d96c789bdea95"
           python -B -m unittest discover -s tests -p test_returned_step.py -v
           hksop layout docs/examples/original-controls.json --bundle before
           hksop verify before
