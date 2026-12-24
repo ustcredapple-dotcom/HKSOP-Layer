@@ -109,6 +109,8 @@ hksop coupling_audit docs/examples/reference-and-branches.json
 
 ## 从排板结果整理工程资料
 
+[按装配关系还原套件](kits.zh-CN.md)时，Library 管理原件下载、摘要和实例表，Creator 负责生成、读回 STEP，Layer 核对交付记录和覆盖范围。
+
 在 Layer 仓库根目录运行，旁边需有与当前依赖匹配的 [Library 工作树](https://github.com/ustcredapple-dotcom/HKSOP-Library/tree/main/engineering)。安装包中只含轻量目录。已安装的命令使用以下参数，有工作区启动器时在命令前加启动器并调整输入路径。
 
 ```sh

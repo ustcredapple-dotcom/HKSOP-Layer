@@ -274,3 +274,10 @@ def read_module(folder):
     if (Path(folder) / review.REPORT).exists():
         return review.read(folder)
     return module.read(folder)
+
+
+
+def verify_kits(root, folder):
+    from hksop.library import kit_files
+
+    return kit_files.verify(root, folder)

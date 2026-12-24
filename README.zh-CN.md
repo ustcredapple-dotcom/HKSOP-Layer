@@ -14,6 +14,8 @@
 
 </div>
 
+[只用四个仓库重建套件 STEP](docs/kits.zh-CN.md)
+
 给出输入光束、期望输出和约束，AI 提出候选光路。HKSOP 计算各支路的输出，求出同时满足目标的控制量，检查空间布局，再把失败原因和误差来源交给 AI 修改设计。
 
 **只有输出矢量和机架 STEP 时，先用 [整机设计入口](docs/bench.zh-CN.md)。** 运行 `hksop bench outputs.hksop.json --frame frame.step --bundle review` 和 `hksop verify review`。打开 `review/index.html` 检查原件、交接、光学残差和几何限制，`review/view.html` 可离线查看整机、单路和抽装。

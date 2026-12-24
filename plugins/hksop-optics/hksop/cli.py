@@ -34,6 +34,7 @@ def main(argv=None) -> int:
     physical.add_argument("--bundle", type=Path, required=True, help="New evidence directory")
     check = actions.add_parser("verify", help="Recompute and compare a review bundle")
     check.add_argument("folder", type=Path)
+    check.add_argument("--kits", type=Path, help="Library engineering root for a Creator kit batch")
     check.add_argument("--frame", type=Path, help="Also match the original STEP of a bench review")
     check.add_argument(
         "--input", type=Path, help="Also match the original intent of a bench review"
@@ -99,6 +100,10 @@ def main(argv=None) -> int:
             return 0
         if args.action == "tools":
             result = describe() + services.describe() + session.describe()[:1]
+        elif args.action == "verify" and args.kits is not None:
+            if args.frame or args.input or args.model:
+                parser.error("--kits verifies only a Creator assembly batch")
+            result = library.verify_kits(args.kits, args.folder)
         elif args.action == "bench" or (
             args.action == "verify"
             and (

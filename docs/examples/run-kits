@@ -1,0 +1,15 @@
+#!/bin/sh
+# Optional launcher. Copy to the parent of the four public repositories as ./run.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+unset PYTHONPATH PYTHONHOME HKSOP_LIBRARY
+export HKSOP_HOME="$root/.hksop"
+case "${1-}" in
+    hksop) mod=hksop ;;
+    hksop-library) mod=hksop_library ;;
+    hksop-creator) mod=hksop_creator ;;
+    hksop-language) mod=hksop_language ;;
+    *) exit 2 ;;
+esac
+shift
+exec "$root/.venv/bin/python" -IB -m "$mod" "$@"
