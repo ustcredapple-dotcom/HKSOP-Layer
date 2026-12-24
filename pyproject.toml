@@ -11,8 +11,8 @@ license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
     "hksop-language @ git+https://github.com/ustcredapple-dotcom/HKSOP-Language.git@b66576991c24386bc03a4cae63e1a8fbe5a5a281",
-    "hksop-library @ git+https://github.com/ustcredapple-dotcom/HKSOP-Library.git@2ac969c334f9677c38f5cb9e3535a4af59fc1dc8",
-    "hksop-creator @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@44477ed60ec2dd2299751fd9babe4403e7a12605",
+    "hksop-library @ git+https://github.com/ustcredapple-dotcom/HKSOP-Library.git@3f026c5207e282bcd04aef597375a011a1f252cc",
+    "hksop-creator @ git+https://github.com/ustcredapple-dotcom/HKSOP-Creator.git@5e5139a1205d45eafabdb445b54a2f3c692490da",
 ]
 
 [project.optional-dependencies]

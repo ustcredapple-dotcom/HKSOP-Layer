@@ -38,3 +38,9 @@ hksop verify drives --kits "$lib"
 ```
 
 电机版本一律待复核。首行退出码 1 时继续查看报告和运行其余命令。全量回放可增加 --compress-step 逐套保存 ZIP。核验程序会检查压缩文件和内部的 STEP、改件摘要、硬件绑定和数量。fittings.counts.pending 是尚未定位的已登记五金数量。board_trial 是按假定伸入量放置的板侧螺钉数量。未列入原始 BOM 的附件还需独立核对。
+
+1.20.1 同步了 28 个转接板螺钉方向和两类双倒角支架的 44 处座面。LC2M 三个安装角的侧板需配合本版桥板一并更新。复核所有套件时运行以下命令。结果中的 added 是新增件数量，relocated 是移位的原有电机螺钉数量。exceptions 仅表示名义螺杆完全落在声明的接收区域内。overlap、unknown 和各套 report.json 中仍未定位的 pending 均须检查，不能用 verify 的通过标记代替。
+
+```sh
+hksop-creator check-fittings all-kits --root "$lib" --all-parts --workers 3 > contacts.json
+```
