@@ -26,3 +26,15 @@ hksop verify all-kits --kits "$lib"
 ```
 
 全量存在缺项时第一条命令会以状态 1 退出。仍应核验文件和查看 all-kits/index.json。verify 通过表示结果文件完整，是否每一套都成功另看 counts 和 all_geometry_reproduced。可将单个装配结果与光路工位按 ID 对照，实际装到面包板前仍需核定源坐标到安装基准的变换。不要将 review.step 或 partial.step 作为可安装原件导入。
+
+## HX1 和五金
+
+[HX1 改件和安装表](https://github.com/ustcredapple-dotcom/HKSOP-Library/tree/main/engineering/fittings) 按工位提供腰槽、支架、杆件、已有五金及新增五金。不要将旧版固定孔支架和 HX1 杆件混用。按下面的例子生成一个双轴镜架，再做独立检查。
+
+```sh
+hksop-creator assemble-kits drives uma1-r10-mt-am1s5-h2-45 --root "$lib" --cache sources
+hksop-creator check-fittings drives --root "$lib" --all-parts
+hksop verify drives --kits "$lib"
+```
+
+电机版本一律待复核。首行退出码 1 时继续查看报告和运行其余命令。全量回放可增加 --compress-step 逐套保存 ZIP。核验程序会检查压缩文件和内部的 STEP、改件摘要、硬件绑定和数量。fittings.counts.pending 是尚未定位的已登记五金数量。board_trial 是按假定伸入量放置的板侧螺钉数量。未列入原始 BOM 的附件还需独立核对。
